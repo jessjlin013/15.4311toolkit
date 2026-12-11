@@ -56,7 +56,7 @@ mark{background:#ffe06b;color:#0a2540;padding:0 2px;border-radius:3px}
 </head>
 <body>
 <header><div class="wrap">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h1>15.431 exam <b>toolkit</b></h1><label for="apikey" style="display:flex;align-items:center;gap:8px;margin:0;color:#cfe3f5;font-size:14px;font-weight:700">Connect <input id="apikey" type="password" autocomplete="off" style="width:220px;background:#fff;color:#0a2540;border:0"></label></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h1>15.431 exam <b>toolkit</b></h1><div style="display:flex;align-items:center;gap:8px"><input id="apikey" type="password" autocomplete="off" aria-label="API key" style="width:220px;background:#fff;color:#0a2540;border:0"><button id="connectBtn" type="button" aria-controls="apikey" style="min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid #8fd3ff;background:transparent;color:#cfe3f5;font-weight:700;font-size:14px;cursor:pointer">Connect</button></div></div>
 <nav id="nav"></nav>
 </div></header>
 <main class="wrap" id="main"></main>
@@ -304,7 +304,7 @@ function md(t){const lines=escH(t).split('\n');let out='',inList=false,inOl=fals
   if(hd)out+=`<h3 style="margin:12px 0 4px">${inline(hd[1])}</h3>`;else if(ul){if(!inList){out+='<ul>';inList=true}out+=`<li>${inline(ul[1])}</li>`}
   else if(ol){if(!inOl){out+='<ol>';inOl=true}out+=`<li>${inline(ol[1])}</li>`}else if(l.trim())out+=`<p style="margin:6px 0">${inline(l)}</p>`}
  return out+(inList?'</ul>':'')+(inOl?'</ol>':'')}
-async function askAI(question,matches,box,status,btn){const key=store.get('apikey','');if(!key){status.textContent='Paste key to connect top right';$('apikey')?.focus();return}
+async function askAI(question,matches,box,status,btn){const key=store.get('apikey','');if(!key){status.textContent='Paste key to connect top right';$('apikey').hidden&&$('connectBtn').click();$('apikey').focus();return}
  const model='claude-sonnet-5-5',web=true;
  const ref=matches.map(([i])=>`- [${BANK[i].s}] Q: ${BANK[i].q}\n  A: ${BANK[i].v}. ${BANK[i].a}`).join('\n');
  const system=`${KB}
@@ -464,7 +464,9 @@ const FORM=[['Cap tables',['Post = pre + I; investor % = I ÷ post','Price = pre
 function Formulas(m){const p=el('div','panel');p.append(el('h2',null,'Formula sheet'));const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(300px,1fr))';g.style.gap='12px';
  for(const [h,ls] of FORM){const c=el('div','card');c.append(el('h3',null,h));const u=el('ul');for(const l of ls)u.append(el('li',null,l));c.append(u);g.append(c)}p.append(g);m.append(p)}
 
-{const k=$('apikey');k.value=store.get('apikey','');k.addEventListener('input',()=>store.set('apikey',k.value.trim()))}
+{const k=$('apikey'),cb=$('connectBtn');k.value=store.get('apikey','');k.addEventListener('input',()=>store.set('apikey',k.value.trim()));
+ const show=v=>{k.hidden=!v;cb.setAttribute('aria-expanded',String(v));cb.style.background=v?'#8fd3ff':'transparent';cb.style.color=v?'#0a2540':'#cfe3f5';store.set('keyShown',v);if(v)k.focus()};
+ cb.onclick=()=>show(k.hidden);const s0=store.get('keyShown',null);k.hidden=!(s0==null?!store.get('apikey',''):s0);cb.setAttribute('aria-expanded',String(!k.hidden));cb.style.background=k.hidden?'transparent':'#8fd3ff';cb.style.color=k.hidden?'#cfe3f5':'#0a2540'}
 loadUserFiles();
 nav();render();
 }

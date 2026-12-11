@@ -1,0 +1,21 @@
+# 15.431 Exam Toolkit
+
+An offline study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in the browser from a single file (`index.html`): no AI, no server and no internet needed once the page is loaded.
+
+**Live site:** https://jessjlin013.github.io/15.4311toolkit/
+
+## What's inside
+
+- **Calculators**, each showing its work and running automatic checks:
+  - priced round with option pool shuffle, grant-to-target-%, quick dilution
+  - SAFE/note conversion (cap vs discount), VC method, scenario MOIC/IRR
+  - anti-dilution (none, full ratchet, weighted average), staging and implied probabilities, LTV/CAC
+- **Break down a question:** keyword rules map a pasted question to course topics, steps, ambiguities and traps.
+- **Self-check:** a checklist of common mistakes by topic.
+- **Answer bank:** past true/false and short-answer questions with reasoning, searchable.
+- **Payoff diagram:** convertible vs participating (capped) preferred, with breakpoints and the crossover exit value.
+- **Formulas:** the course formula sheet.
+
+## Use offline
+
+Download `index.html` and open it in Chrome, Safari or Edge. Inputs are saved in that browser.

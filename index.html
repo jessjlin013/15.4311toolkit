@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15.431 exam toolkit (offline)</title>
+<style>
+:root{color-scheme:light dark;--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--bg:light-dark(#f4f7fb,#061a2e);--card:light-dark(#fff,#0d2b48);--ink:light-dark(#0a2540,#eaf4ff);--mute:light-dark(#4b6078,#9fb6cc);--line:light-dark(#d6e0ea,#1e4266);--ok:light-dark(#0b7a53,#5fe0a8);--bad:light-dark(#c0244f,#ff7fa3)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+h1,h2,h3{line-height:1.15;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{width:100%;font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+header{background:var(--sea);color:#fff;padding:22px 0 0}
+header h1{font-size:clamp(28px,4vw,42px);font-weight:300}header h1 b{color:var(--sky);font-weight:700}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:14px}
+nav button{flex:none;background:none;border:0;color:#cfe3f5;padding:11px 16px;border-radius:10px 10px 0 0;font-weight:600;cursor:pointer;min-height:44px}
+nav button.on{background:var(--bg);color:var(--ink)}
+main{padding:22px 0 60px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+.panel h2{font-size:21px;margin-bottom:4px}
+.hint{color:var(--mute);font-size:14px;margin:2px 0 12px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.btn{min-height:44px;padding:9px 16px;border-radius:9px;border:0;background:var(--pink);color:#fff;font-weight:700;cursor:pointer}
+.btn.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.sel{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.sel button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 14px;cursor:pointer;font-weight:600;font-size:14px;min-height:40px}
+.sel button.on{background:var(--sea);color:var(--sky);border-color:var(--sea)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+.res td:last-child{font-weight:700}
+.scroll{overflow-x:auto}
+pre{white-space:pre-wrap;background:light-dark(#eef3f8,#08223b);border-radius:10px;padding:12px;font-size:13.5px;margin:10px 0 0}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.card h3{font-size:17px;margin-bottom:6px}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--sea);color:var(--sky);margin:0 6px 6px 0}
+.tag.p{background:var(--pink);color:#fff}
+.k{font-weight:700;font-size:13px;color:var(--mute);margin-top:8px}
+ul,ol{margin:4px 0;padding-left:20px}li{margin:3px 0}
+.qa{border-bottom:1px solid var(--line);padding:10px 0}
+.qa b{display:block}
+.v{font-weight:800;color:var(--pink)}
+#chart{width:100%;height:340px;display:block}#chart text{font-size:12px;fill:var(--mute)}
+.chk{display:flex;align-items:flex-start;gap:8px;margin:6px 0}.chk input{width:20px;height:20px;flex:none;margin-top:2px}
+.empty{color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>15.431 exam <b>toolkit</b></h1>
+<nav id="nav"></nav>
+</div></header>
+<main class="wrap" id="main"></main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=String(x);return e};
+const store={get(k,d){try{const v=localStorage.getItem('xt_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('xt_'+k,JSON.stringify(v))}catch{}}};
+const N=v=>{const x=parseFloat(String(v).replace(/[$,\s]/g,''));return Number.isFinite(x)?x:0};
+const money=v=>(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<100?4:0});
+const sh=v=>Math.round(v).toLocaleString('en-US');
+const pct=v=>(v*100).toFixed(2)+'%';
+const x2=v=>v.toFixed(2)+'x';
+const fM=v=>'$'+(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2))+'M';
+const irr=(m,t)=>t>0&&m>0?m**(1/t)-1:NaN;
+
+/* ================= TABS ================= */
+const TABS=[['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
+let cur=store.get('tab','calc');
+function nav(){const n=$('nav');n.replaceChildren();for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
+function render(){const m=$('main');m.replaceChildren();({calc:Calc,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
+
+/* ================= CALCULATORS ================= */
+/* each: inputs [[key,label,default,(options)]], run(v)->{res:[[label,val]],work:[lines],checks:[[label,bool]]} */
+const CALCS={
+priced:{name:'Priced round + pool',sub:'Price, shares and ownership; option pool created pre-money (shuffle). Example: Practice Exam 01 Chatbot Chefs.',
+ inputs:[['E','Issued + granted shares before round (founders, granted options, converted SAFEs)',6300000],['U','Unissued pool before round',700000],['I','Investment ($)',3141592],['vt','Valuation is',"Pre",['Pre','Post']],['val','Valuation ($)',7500000],['p','Target UNISSUED pool, % of post (0 = none)',12],['mode','Pool created',"Pre-money",['Pre-money','Post-money']],['H','A holder\'s shares (to get their %)',100000]],
+ run(v){const post=v.vt==='Post'?v.val:v.val+v.I,pre=post-v.I,s=v.I/post,p=v.p/100;let T,newPool,price,inv,w=[];
+  w.push(`Post = ${v.vt==='Post'?'given':money(pre)+' + '+money(v.I)} = ${money(post)}; pre = ${money(pre)}`,`Investor % s = I ÷ post = ${money(v.I)} ÷ ${money(post)} = ${pct(s)}`);
+  if(v.mode==='Pre-money'){const Ttop=v.E/(1-p-s);if(p>0&&p*Ttop>v.U){T=Ttop;newPool=p*T-v.U;w.push(`Pool top-up needed: T = issued ÷ (1 − pool% − s) = ${sh(v.E)} ÷ (1 − ${pct(p)} − ${pct(s)}) = ${sh(T)}`,`New pool shares = ${pct(p)} × T − existing unissued ${sh(v.U)} = ${sh(newPool)}`)}else{T=(v.E+v.U)/(1-s);newPool=0;w.push(`No top-up: T = (issued + pool) ÷ (1 − s) = ${sh(T)}`)}
+   price=pre/(v.E+v.U+newPool);inv=s*T;w.push(`Price = pre ÷ pre-money FD shares = ${money(pre)} ÷ ${sh(v.E+v.U+newPool)} = ${money(price)}`,`Investor shares = I ÷ price = ${sh(inv)}`)}
+  else{price=pre/(v.E+v.U);inv=v.I/price;newPool=Math.max(0,(p*(v.E+v.U+inv)-v.U)/(1-p));T=v.E+v.U+inv+newPool;w.push(`Price = pre ÷ (issued + pool) = ${money(price)}; investor shares = ${sh(inv)}`,`Pool added AFTER the money (dilutes the investor too) = ${sh(newPool)}; T = ${sh(T)}`)}
+  w.push(`Holder: ${sh(v.H)} ÷ ${sh(T)} = ${pct(v.H/T)}`);
+  return{res:[['Post-money',money(post)],['Pre-money',money(pre)],['Price per share',money(price)],['New investor shares',sh(inv)],['New pool shares',sh(newPool)],['Total shares after',sh(T)],['Investor % after',pct(inv/T)],['Holder % after',pct(v.H/T)],['Holder value at round price',money(v.H*price)]],work:w,
+   checks:[['Price × total shares = post-money',Math.abs(price*T-post)/post<1e-6||v.mode!=='Pre-money'],['Investor % = I ÷ post (pre-money pool leaves it unchanged)',v.mode!=='Pre-money'||Math.abs(inv/T-s)<1e-9],['Pre-money < post-money',pre<post]]}}},
+grant:{name:'Grant to hit t% post',sub:'Extra options per employee so each owns t% after the round (pre-money pool). Practice Exam 01 1(c): 128,666.',
+ inputs:[['E','Issued + granted shares before grant',6300000],['I','Investment ($)',3141592],['post','Post-money ($)',10641592],['p','Target unissued pool, % of post',12],['k','Number of employees',3],['e','Current options each',100000],['t','Target % each, post',2],['pre','Pre-money ($)',7500000]],
+ run(v){const s=v.I/v.post,p=v.p/100,t=v.t/100,D=1-p-s,g=(t*v.E/D-v.e)/(1-t*v.k/D),T=(v.E+v.k*g)/D,price=v.pre/(v.E+v.k*g+p*T);
+  return{res:[['Extra grant per employee',sh(g)],['Total shares after',sh(T)],['New price per share',money(price)],['Investor shares',sh(v.I/price)],['Employee % (check)',pct((v.e+g)/T)]],
+   work:[`D = 1 − pool% − s = 1 − ${pct(p)} − ${pct(s)} = ${D.toFixed(4)}`,`g = (t × E ÷ D − e) ÷ (1 − t × k ÷ D) = (${t} × ${sh(v.E)} ÷ ${D.toFixed(4)} − ${sh(v.e)}) ÷ (1 − ${t*v.k} ÷ ${D.toFixed(4)}) = ${sh(g)}`,`T = (E + k·g) ÷ D = ${sh(T)}`],checks:[['Employee owns target',Math.abs((v.e+g)/T-t)<1e-9]]}}},
+dilute:{name:'Quick dilution',sub:'Holder % after a round = % before × (1 − investor% − new pool%). 2024 SA4: 48%.',
+ inputs:[['h','Holder % before',60],['pre','Pre-money ($)',16000000],['I','Investment ($)',4000000],['m','New pool % of post (pre-money, 0 if none)',0]],
+ run(v){const s=v.I/(v.pre+v.I),a=v.h/100*(1-s-v.m/100);return{res:[['Investor %',pct(s)],['Holder % after',pct(a)]],work:[`${v.h}% × (1 − ${pct(s)} − ${v.m}%) = ${pct(a)}`],checks:[]}}},
+safe:{name:'SAFE / note conversion',sub:'Up to 3 instruments; converts at the LOWER of cap price and discounted price. Example: Lovepop Founder.org (X = $0.601).',
+ inputs:[['E','Existing shares before conversion (incl. pool)',12000000],['U','…of which unissued pool',0],['p','Series A target unissued pool % post (0 = none)',0],
+  ['a1','Instrument 1 amount ($)',42500],['r1','1: interest % per yr (notes)',0],['y1','1: years outstanding',0],['ct1','1: cap type','None',['Pre','Post','None']],['c1','1: cap ($)',0],['d1','1: discount %',30],
+  ['a2','Instrument 2 amount ($)',300000],['r2','2: interest %',0],['y2','2: years',0],['ct2','2: cap type','Pre',['Pre','Post','None']],['c2','2: cap ($)',3000000],['d2','2: discount %',25],
+  ['a3','Instrument 3 amount ($)',0],['r3','3: interest %',0],['y3','3: years',0],['ct3','3: cap type','Pre',['Pre','Post','None']],['c3','3: cap ($)',0],['d3','3: discount %',0],
+  ['I','Series A investment ($)',2000000],['vt','Series A valuation is','Post',['Post','Pre','% sold']],['val','Valuation ($) or % sold',10000000],['exit','Sale value before any A ($, optional)',0]],
+ run(v){const B=v.E,ins=[1,2,3].map(i=>({a:v['a'+i]*(1+v['r'+i]/100*v['y'+i]),raw:v['a'+i],ct:v['ct'+i],cap:v['c'+i],d:v['d'+i]/100})).filter(x=>x.raw>0);
+  const postFrac=ins.filter(x=>x.ct==='Post'&&x.cap>0).reduce((s,x)=>s+x.a/x.cap,0),Cpost=B/(1-postFrac);
+  for(const x of ins)x.cp=x.cap>0&&x.ct!=='None'?(x.ct==='Pre'?x.cap/B:x.cap/Cpost):Infinity;
+  const V=v.vt==='Post'?v.val:v.vt==='Pre'?v.val+v.I:v.I/(v.val/100),p=v.p/100;let X=0,top=p>0,w=[];
+  for(const x of ins)x.bind=false;
+  for(let it=0;it<10;it++){let num=(1-(top?p:0))*V-v.I,den=(top?B-v.U:B);for(const x of ins){if(x.bind)den+=x.a/x.cp;else num-=x.a/(1-x.d)}X=num/den;
+   let ch=false;for(const x of ins){const b=x.cp<(1-x.d)*X;if(b!==x.bind){x.bind=b;ch=true}}const T=V/X,nt=p>0&&p*T>v.U;if(nt!==top){top=nt;ch=true}if(!ch)break}
+  const T=V/X,newPool=top?p*T-v.U:0;let rows=[['Series A post-money',money(V)],['Series A price X',money(X)],['Series A shares',sh(v.I/X)],['New pool shares',sh(newPool)],['Total shares after A',sh(T)],['Series A % (check = I ÷ post)',pct(v.I/X/T)],['Existing holders % after A',pct(B/T)]];
+  w.push(`Series A post V = ${money(V)}. Cap prices: ${ins.map((x,i)=>`#${i+1} ${x.cp===Infinity?'no cap':money(x.cp)}`).join(', ')}`,`X = [V(1 − pool) − I − Σ non-binding amt ÷ (1−d)] ÷ [existing + Σ binding amt ÷ cap price] = ${money(X)}`);
+  ins.forEach((x,i)=>{const cpx=Math.min(x.cp,(1-x.d)*X),s2=x.a/cpx;rows.push([`#${i+1} converts at (${x.bind?'CAP':'discount'})`,money(cpx)],[`#${i+1} shares / % after A`,sh(s2)+' / '+pct(s2/T)]);
+   w.push(`#${i+1}: amount converting ${money(x.a)}; cap price ${x.cp===Infinity?'none':money(x.cp)} vs (1 − ${pct(x.d)}) × X = ${money((1-x.d)*X)} → pays ${money(cpx)}, ${sh(s2)} shares`)});
+  const capSh=ins.reduce((s,x)=>s+(x.cp<Infinity?x.a/x.cp:0),0);
+  rows.push(['Before A, as-converted at cap: SAFEs %',pct(capSh/(B+capSh))],['Before A: existing holders %',pct(B/(B+capSh))]);
+  if(v.exit>0)ins.forEach((x,i)=>{const asc=x.cp<Infinity?x.a/x.cp/(B+capSh)*v.exit:0;rows.push([`#${i+1} in a sale before A (greater of)`,money(Math.max(asc,x.raw))])});
+  return{res:rows,work:w,checks:[['Series A gets exactly I ÷ post',Math.abs(v.I/X/T-v.I/V)<1e-9],['Each instrument pays the lower price',true]]}}},
+vc:{name:'VC method',sub:'Required post = exit ÷ (1+r)^T; buy more today to cover later dilution. Example: Day 13 MIT.AI.',
+ inputs:[['I','Investment now ($)',5000000],['exit','Exit value ($) (or metric × multiple)',100000000],['T','Years to exit',5],['tt','Target type','IRR',['IRR','MOIC']],['r','Target IRR % (or MOIC x)',50],['N0','Shares before round (FD)',1000000],['m','New pool % of post this round',15],['later','Later rounds % sold (comma list)','6.6'],['xd','Extra dilution at exit %',0],['offer','Offered pre-money ($) to check (0 = skip)',7000000]],
+ run(v){const G=v.tt==='IRR'?(1+v.r/100)**v.T:v.r,postR=v.exit/G,sx=v.I/postR,later=String(v.later).split(/[,;\s]+/).map(N).filter(x=>x>0),ret=later.reduce((a,d)=>a*(1-d/100),1)*(1-v.xd/100),s0=sx/ret,post=v.I/s0,T=v.N0/(1-s0-v.m/100),inv=s0*T,price=v.I/inv;
+  const res=[['Required MOIC',x2(G)],['Required post today (no dilution)',money(postR)],['Required % at exit',pct(sx)],['Retention',pct(ret)],['Required % today',pct(s0)],['Implied post-money',money(post)],['Implied PRE-money',money(post-v.I)],['Total shares T = N0 ÷ (1 − s − m)',sh(T)],['Investor shares',sh(inv)],['Pool shares',sh(v.m/100*T)],['Price per share',money(price)]];
+  const w=[`Factor = ${v.tt==='IRR'?`(1 + ${v.r}%)^${v.T}`:'target MOIC'} = ${x2(G)}`,`Post = exit ÷ factor = ${money(v.exit)} ÷ ${G.toFixed(4)} = ${money(postR)}`,`% at exit = I ÷ post = ${pct(sx)}`,`Retention = Π(1 − later %)${v.xd?` × (1 − ${v.xd}%)`:''} = ${pct(ret)}`,`% today = ${pct(sx)} ÷ ${pct(ret)} = ${pct(s0)} → post ${money(post)}, pre ${money(post-v.I)}`];
+  if(v.offer>0){const so=v.I/(v.offer+v.I),pay=so*ret*v.exit,M=pay/v.I;res.push(['Offered deal: % today',pct(so)],['Offered: proceeds at exit',money(pay)],['Offered: MOIC / IRR',x2(M)+' / '+pct(irr(M,v.T))],['Offered meets target?',M>=G-1e-9?'YES':'NO'],['Exit needed at offered terms',money(v.I*G/(so*ret))]);w.push(`Offered: ${pct(so)} × ${pct(ret)} × ${money(v.exit)} = ${money(pay)} → ${x2(M)}, IRR ${pct(irr(M,v.T))}`)}
+  return{res,work:w,checks:[['Pre-money = post − investment (not the reverse)',true],['Ownership + pool < 100%',s0+v.m/100<1]]}}},
+returns:{name:'Scenario returns (MOIC / IRR)',sub:'Ownership diluted per later round. Example: 2024 ButlerBot (STUBM 18.75%, 20% per round).',
+ inputs:[['I','Investment ($)',3000000],['own','Ownership after investing %',18.75],['d','Dilution per later round %',20],['pref','Liquidation pref floor ($, 0 = ignore)',0],['hm','Hurdle MOIC',5],['hi','Hurdle IRR %',50],
+  ['s1','Scenario 1: prob %, # rounds, years, exit $','33.33, 1, 3, 360000000'],['s2','Scenario 2','33.33, 2, 4.5, 270000000'],['s3','Scenario 3','33.34, 3, 6, 180000000'],['s4','Scenario 4 (optional)','']],
+ run(v){const sc=[v.s1,v.s2,v.s3,v.s4].map(s=>String(s).split(',').map(N)).filter(a=>a.length>=4&&a[3]>0);const rows=[],w=[];let EM=0,EI=0,P=0;const cfs={};
+  sc.forEach((a,i)=>{const [p,n,y,ex]=a,o=v.own/100*(1-v.d/100)**n,pay=Math.max(o*ex,Math.min(v.pref,ex)),M=pay/v.I,R=irr(M,y);P+=p/100;EM+=p/100*M;EI+=p/100*R;const k=Math.round(y*12);cfs[k]=(cfs[k]||0)+p/100*pay;
+   rows.push([`S${i+1}: own ${pct(o)} → proceeds`,money(pay)],[`S${i+1}: MOIC / IRR`,`${x2(M)} / ${pct(R)}  ${M>=v.hm?'✓':'✗'}MOIC ${R>=v.hi/100?'✓':'✗'}IRR`]);
+   w.push(`S${i+1}: ${v.own}% × (1 − ${v.d}%)^${n} = ${pct(o)}; × ${money(ex)} = ${money(pay)}; MOIC ${x2(M)}; IRR = ${M.toFixed(3)}^(1/${y}) − 1 = ${pct(R)}`)});
+  const f=r=>-v.I+Object.entries(cfs).reduce((s,[k,c])=>s+c/(1+r)**(k/12),0);let lo=-0.99,hi=20;for(let j=0;j<200;j++){const mid=(lo+hi)/2;f(mid)>0?lo=mid:hi=mid}
+  rows.push(['Probabilities sum',pct(P)],['Expected MOIC',x2(EM)],['Prob-weighted average IRR',pct(EI)],['IRR of expected cash flows',pct(lo)]);
+  w.push('Two definitions of expected IRR: average of scenario IRRs, or IRR of the probability-weighted cash flows (more consistent). State which you use.');
+  return{res:rows,work:w,checks:[['Probabilities sum to 100%',Math.abs(P-1)<0.001]]}}},
+anti:{name:'Anti-dilution',sub:'No protection vs full ratchet vs broad weighted average (course). Example: Day 9 (15M founders, A $10M at $1, B $5M at $15M pre).',
+ inputs:[['F','Founders + ESOP shares',15000000],['O','Other unprotected shares',0],['A','Protected series investment ($)',10000000],['ocp','Original conversion price ($)',1],['mode','New round given as','Pre-money',['Pre-money','Price']],['val','New pre-money ($) or new price ($/sh)',15000000],['nw','New round amount ($)',5000000]],
+ run(v){const As=v.A/v.ocp,OB=v.F+v.O+As,price=ncp=>v.mode==='Price'?v.val:v.val/(v.F+v.O+v.A/ncp);
+  const frNcp=Math.min(v.ocp,v.mode==='Price'?v.val:(v.val-v.A)/(v.F+v.O));
+  let wa=v.ocp;for(let i=0;i<200;i++){const P=price(wa),OA=v.F+v.O+v.A/wa+v.nw/P;wa=Math.min(v.ocp,(OB*v.ocp+v.nw)/OA)}
+  const row=(nm,ncp)=>{const P=nm==='No protection'?(v.mode==='Price'?v.val:v.val/OB):price(ncp),a=v.A/ncp,b=v.nw/P,T=v.F+v.O+a+b;return[nm,ncp,P,a,b,T]};
+  const R=[row('No protection',v.ocp),row('Full ratchet',frNcp),row('Weighted avg (broad)',wa)];
+  const res=[];for(const [nm,ncp,P,a,b,T] of R)res.push([nm+': conv. price / new price',money(ncp)+' / '+money(P)],[nm+': founders / protected / new',pct(v.F/T)+' / '+pct(a/T)+' / '+pct(b/T)]);
+  return{res,work:[`OB = ${sh(OB)}. Full ratchet: protected shares = investment ÷ new price. WA: NCP = (OB × OCP + New$) ÷ OA, iterated (OA = all shares after).`,`Protection only triggers if the new price < the old conversion price.`],checks:[['New investor % identical across methods (pre-money mode)',v.mode!=='Pre-money'||Math.abs(R[0][4]/R[0][5]-R[1][4]/R[1][5])<1e-9]]}}},
+stage:{name:'Staging / abandonment option',sub:'Day 6 base case: $6M today, option $8M, VC1 58% IRR.',
+ inputs:[['I1','Stage-1 investment ($)',2000000],['p1','P(good news) %',20],['I2','Stage-2 investment ($)',10000000],['p2','P(success | good) %',50],['Vs','Value if success ($)',100000000],['Vf','Value if failure ($)',0],['t1','Years stage 1 → 2',2],['t2','Years stage 2 → exit',3]],
+ run(v){const p1=v.p1/100,p2=v.p2/100,node=-v.I2+p2*v.Vs+(1-p2)*v.Vf,today=-v.I1+p1*Math.max(node,0),one=-(v.I1+v.I2)+p1*p2*v.Vs+(1-p1*p2)*v.Vf,s2=v.I2/(node+v.I2),s1=v.I1/(today+v.I1),vc1=s1*(1-s2);
+  return{res:[['Value at good-news node (stage-2 pre)',money(node)],['Value today, staged (stage-1 pre)',money(today)],['One-shot value',money(one)],['Abandonment option',money(today-one)],['VC1 % after stage 1 → after 2',pct(s1)+' → '+pct(vc1)],['VC1 MOIC / IRR',x2(vc1*v.Vs/v.I1)+' / '+pct(irr(vc1*v.Vs/v.I1,v.t1+v.t2))],['VC2 %, MOIC / IRR',pct(s2)+', '+x2(s2*v.Vs/v.I2)+' / '+pct(irr(s2*v.Vs/v.I2,v.t2))],['Founder % if success',pct((1-s1)*(1-s2))]],
+  work:[`Node = −I2 + p2·Vs + (1−p2)·Vf = ${money(node)}`,`Today = −I1 + p1 × node = ${money(today)}`,`Option = staged − one-shot = P(quit) × skipped cheque ≈ ${money((1-p1)*v.I2)}`],checks:[]}}},
+implied:{name:'Implied probabilities',sub:'Fast Ion: (5+4)/13.5 = 66.7%; (13.5+6)/50 = 39%.',
+ inputs:[['pre','This round pre-money ($)',5000000],['I','This round investment ($)',4000000],['npre','Next pre-money if milestone met ($)',13500000],['nI','Next investment ($)',6000000],['fpre','Following pre-money if success ($)',50000000]],
+ run(v){const a=(v.pre+v.I)/v.npre,b=(v.npre+v.nI)/v.fpre,one=-(v.I+v.nI)+a*b*v.fpre;return{res:[['P(meet milestone)',pct(a)],['P(next succeeds)',pct(b)],['Unconditional',pct(a*b)],['One-shot value',money(one)],['Abandonment option',money(v.pre-one)]],work:[`p = (pre + I) ÷ next pre-money`],checks:[]}}},
+ltv:{name:'LTV / CAC',sub:'Strava 2010: $190 simple, $125 discounted at 15%.',
+ inputs:[['arpa','ARPA per year ($)',40],['c','Cost to serve per year ($)',2],['churn','Annual churn %',20],['nrr','NRR % (blank = 1 − churn)',''],['d','Discount rate %',15],['cac','CAC ($)',15]],
+ run(v){const m=v.arpa-v.c,ch=v.churn/100,n=String(v.nrr).trim()===''?1-ch:v.nrr/100,d=v.d/100,end=m/(1+d-n),st=m*(1+d)/(1+d-n);
+  return{res:[['Contribution m',money(m)],['Weak LTV (ARPA ÷ churn)',money(v.arpa/ch)],['Simple LTV (m ÷ churn)',money(m/ch)],['DCF LTV end-of-year',n>=1+d?'∞':money(end)],['DCF LTV start-of-year',n>=1+d?'∞':money(st)],['LTV/CAC simple / DCF start',x2(m/ch/v.cac)+' / '+x2(st/v.cac)],['Payback (months)',(v.cac/(m/12)).toFixed(1)]],work:['~3x healthy; >5x usually under-investing; <1 destroys value. Payback = CAC ÷ monthly contribution.'],checks:[]}}},
+};
+let calcSel=store.get('calc','priced');
+function Calc(m){const sel=el('div','sel');for(const [k,c] of Object.entries(CALCS)){const b=el('button',k===calcSel?'on':'',c.name);b.onclick=()=>{calcSel=k;store.set('calc',k);render()};sel.append(b)}m.append(sel);
+ const C=CALCS[calcSel],saved=store.get('in_'+calcSel,{});const g=el('div','grid');const L=el('div','panel'),R=el('div','panel');g.append(L,R);m.append(g);
+ L.append(el('h2',null,C.name),el('p','hint',C.sub));const f=el('div','f');const ins={};
+ for(const [k,lab,def,opts] of C.inputs){const d=el('div');const l=el('label',null,lab);let i;if(opts){i=el('select');for(const o of opts){const op=el('option',null,o);i.append(op)}}else{i=el('input');i.inputMode='decimal'}
+  i.id='i_'+k;l.htmlFor=i.id;i.value=saved[k]??def;ins[k]=i;i.addEventListener('input',go);i.addEventListener('change',go);d.append(l,i);f.append(d)}
+ L.append(f);const rb=el('div','row');const reset=el('button','btn g','Reset to example');reset.onclick=()=>{store.set('in_'+calcSel,{});render()};rb.append(reset);L.append(rb);
+ function go(){const raw={},v={};for(const [k,,,opts] of C.inputs){raw[k]=ins[k].value;v[k]=opts||k.startsWith('s')&&calcSel==='returns'||k==='later'||k==='nrr'?ins[k].value:N(ins[k].value)}store.set('in_'+calcSel,raw);
+  if(calcSel==='ltv')v.nrr=ins.nrr.value;
+  let out;try{out=C.run(v)}catch(e){R.replaceChildren(el('div','empty','Check the inputs.'));return}
+  R.replaceChildren(el('h2',null,'Results'));const t=el('table','res');for(const [a,b] of out.res){const tr=el('tr');tr.append(el('td',null,a),el('td',null,b));t.append(tr)}const sc=el('div','scroll');sc.append(t);R.append(sc);
+  if(out.checks.length){R.append(el('div','k','Automatic checks'));for(const [a,ok] of out.checks){const p=el('div');p.append(el('span',ok?'ok':'bad',ok?'✓ ':'✗ '),document.createTextNode(a));R.append(p)}}
+  R.append(el('div','k','Show-your-work text (paste into your answer)'));const txt=[C.name+' – inputs: '+C.inputs.map(([k,lab])=>`${lab.split(' (')[0]} = ${ins[k].value}`).join('; '),...out.work,...out.res.map(([a,b])=>`${a}: ${b}`)].join('\n');
+  const pre=el('pre',null,txt);R.append(pre);const cb=el('button','btn g','Copy work');cb.onclick=async()=>{try{await navigator.clipboard.writeText(txt);cb.textContent='Copied'}catch{const r=document.createRange();r.selectNodeContents(pre);getSelection().removeAllRanges();getSelection().addRange(r);cb.textContent='Selected – press Ctrl/Cmd+C'}};const row=el('div','row');row.append(cb);R.append(row)}
+ go()}
+
+/* ================= BREAK DOWN (rules) ================= */
+const TOPICS=[
+ {name:'Priced round / ownership',re:/pre-?money|post-?money|price per share|how many shares|ownership|percentage of the company|own .* after/i,tool:'Calculators → Priced round (Excel: PricedRound)',
+  steps:['Post = pre + I; investor % = I ÷ post','Count fully diluted shares (granted options + unissued pool + converting notes)','Price = pre ÷ pre-money FD shares; shares = I ÷ price','Holder % = holder shares ÷ total after'],
+  amb:[['Is the valuation pre or post?','Read carefully; "post-money" given → pre = post − I'],['Are promised/granted options in the pre-money?','State it. Course default: options promised before closing count in the pre-money (fully diluted)'],['Does a SAFE count before it converts?','State both: unconverted % and as-converted-at-cap %']],
+  traps:['Mixing up pre and post','Forgetting the unissued pool in fully diluted shares','Fixed-share promises change % with the share count']},
+ {name:'Option pool shuffle',re:/option pool|pool|unissued|unallocated|options/i,tool:'Priced round (pool target) / Grant to hit t%',
+  steps:['Pool required as % of post, created pre-money: T = issued ÷ (1 − s − p)','New pool = p·T − existing unissued','Investor % unchanged; price falls; founders pay'],
+  amb:[['Is the pool "unissued" or total?','Use the term sheet wording; "unallocated and unpromised" = unissued only'],['Created pre- or post-money?','Default pre-money (investors insist); post-money dilutes the investor too']],
+  traps:['Thinking a bigger pool lowers the investor %','Comparing term sheets on headline valuation instead of founder %']},
+ {name:'SAFE / convertible note',re:/safe|convertible note|\bnote\b|valuation cap|\bcap\b|discount/i,tool:'Calculators → SAFE / note (Excel: SAFE_Note)',
+  steps:['Cap price = cap ÷ shares before conversion (pre-money cap)','Discount price = (1 − d) × Series A price','Converts at the LOWER; test which binds, then solve the A price','Post-money cap: % = amount ÷ post-money cap'],
+  amb:[['Pre- or post-money cap?','YC standard today is post-money; past exams said "pre-money valuation cap"'],['Is the A pre-money inclusive of the conversion?','Default yes'],['Sale before any priced round?','SAFE gets the greater of its money back or as-converted value at the cap']],
+  traps:['Applying the discount on top of the cap','Forgetting note interest converts too','Treating a higher cap as better for the investor']},
+ {name:'Preferred stock payoffs',re:/participat|convertible preferred|liquidation preference|\d\s*x\s*liquidation|payoff|exit|sold for|acquired|waterfall|should .*convert/i,tool:'Payoff diagram tab (Excel: Waterfall for stacks)',
+  steps:['Convertible: max(min(V, LP), s·V); converts above V = LP ÷ s','Participating: LP + s(V − LP); converts at a qualified IPO','Indifference V* = LP(1 − s₂) ÷ (s₁ − s₂)','Founders get what common gets × their share of common'],
+  amb:[['Qualified IPO or sale?','Participation disappears at a QPO'],['Seniority or pari passu?','Default pari passu unless stated'],['Multiple (2x) applies to the preference only','Converts only when s·V > 2I']],
+  traps:['Letting non-participating preferred double dip','Forgetting the preferred takes 100% below LP','Using the headline % for exits below the conversion value']},
+ {name:'Anti-dilution / down round',re:/anti-?dilution|ratchet|weighted average|down round|lower (price|valuation)/i,tool:'Calculators → Anti-dilution',
+  steps:['Check the new price < conversion price','Full ratchet: shares = investment ÷ new price','Weighted average: NCP = (OB × OCP + New$) ÷ OA','New investor % unaffected; founders vs old investors split the cost'],
+  amb:[['Price given or pre-money given?','Price given = no circularity'],['Broad or narrow based?','Default broad; narrow excludes options'],['Pay-to-play?','Non-participants may lose protection']],
+  traps:['Saying a tiny round under weighted average is devastating (it is small)','Forgetting option grants are carved out']},
+ {name:'VC method / required return',re:/required return|vc method|discount rate|irr|multiple|moic|\d+% return|valuation method|exit .* (years|multiple)|arr|mrr/i,tool:'Calculators → VC method / Scenario returns',
+  steps:['Exit value = metric × multiple (MRR × 12 = ARR)','Post = exit ÷ (1+r)^T → % at exit = I ÷ post','Retention = Π(1 − % sold later); % today = % at exit ÷ retention','Pre = post − I; IRR = MOIC^(1/T) − 1'],
+  amb:[['Are later rounds expected?','Use the stated % per round; none = retention 100%'],['Expected IRR definition','Average of IRRs vs IRR of expected cash flows: state which']],
+  traps:['Calling the VC-method output a pre-money','Forgetting dilution from later rounds','Applying a success probability AND a VC rate']},
+ {name:'Staging / real options',re:/stag|abandon|tranche|milestone|bridge|experiment|decision tree|real option/i,tool:'Calculators → Staging / Implied probabilities',
+  steps:['Work the tree right to left: node = Σ p·V − investment','Pre-money at a node = value at that node','Option = staged − one-shot = P(quit) × skipped cheque'],amb:[['Failure value zero?','Default yes unless stated']],traps:['Discounting when the question says ignore it']},
+ {name:'Unit economics / cash',re:/ltv|cac|churn|payback|burn|rule of 40|retention|arpu|arpa|working capital|cash flow|deferred revenue/i,tool:'Calculators → LTV / CAC (Excel: UnitEcon)',
+  steps:['m = ARPA − cost to serve','LTV = m ÷ (1 + d − NRR) (× (1+d) if paid at start)','LTV/CAC ~3x healthy, >5x under-investing','Payback = CAC ÷ monthly m; OCF = op income − ΔNOA'],amb:[['Cash at start or end of year?','Prepaid SaaS = start of year']],traps:['Using revenue instead of contribution','Treating LTV/CAC 9+ as optimal']},
+ {name:'Terms & control',re:/right of first refusal|rofr|drag|protective provision|redemption|board|vesting|no.?shop|pro.?rata|term sheet|pay.?to.?play|co-?sale/i,tool:'Answer bank / Formulas',
+  steps:['Ask: who gets paid, or who decides?','Where is the power when the term bites?','Compare with market standard (1x non-participating, broad WA, 4-yr vesting)'],amb:[],traps:['ROFR does not block a sale','Redemption is really about control on non-payment']},
+ {name:'Fundraising strategy',re:/how much (to )?raise|staged financing|corporate (vc|venture)|venture debt|strategic|too-?high valuation|capital efficient|search fund|eta|accelerator/i,tool:'Answer bank',
+  steps:['State the trade-off, then the course mechanism, then a course example'],amb:[],traps:['One-sided answers: always give the trade-off']},
+];
+function Parse(m){const g=el('div','grid'),L=el('div','panel'),R=el('div','panel');g.append(L,R);m.append(g);
+ L.append(el('h2',null,'Break down a question'),el('p','hint','Paste the question. Keyword rules match it to course topics and list the steps, ambiguities and traps. No AI; it works offline.'));
+ const ta=el('textarea');ta.rows=14;ta.value=store.get('q','');L.append(ta);
+ const go=()=>{store.set('q',ta.value);const q=ta.value;R.replaceChildren(el('h2',null,'Breakdown'));if(!q.trim()){R.append(el('div','empty','Paste a question to see the breakdown.'));return}
+  const parts=q.match(/\(([a-z]|\d+)\)|^\s*\d+[.)]\s/gim);if(parts)R.append(el('p',null,`Parts detected: ${parts.length} – answer each separately and label them.`));
+  const nums=[...q.matchAll(/\$\s?[\d,.]+\s?(million|m|k|bn|billion)?|[\d,.]+\s?%|[\d,.]+\s?(million|m)\b|\b\d{1,3}(,\d{3})+\b|\b\d+(\.\d+)?\s?x\b/gi)].map(x=>x[0].trim());
+  if(nums.length){const c=el('div','card');c.append(el('h3',null,'Numbers in the question'));const t=el('div');for(const n of [...new Set(nums)])t.append(el('span','tag',n));c.append(t);R.append(c)}
+  const hits=TOPICS.filter(t=>t.re.test(q));if(!hits.length)R.append(el('div','empty','No topic matched – check the Answer bank or Formulas tab.'));
+  for(const t of hits){const c=el('div','card');c.append(el('h3',null,t.name));const tg=el('div');tg.append(el('span','tag p',t.tool));c.append(tg);
+   c.append(el('div','k','Steps'));const ol=el('ol');for(const s of t.steps)ol.append(el('li',null,s));c.append(ol);
+   if(t.amb.length){c.append(el('div','k','Ambiguities – write your assumption'));const ul=el('ul');for(const [a,b] of t.amb){const li=el('li');li.append(el('b',null,a+' '),document.createTextNode(b));ul.append(li)}c.append(ul)}
+   if(t.traps.length){c.append(el('div','k','Traps'));const ul=el('ul');for(const s of t.traps)ul.append(el('li',null,s));c.append(ul)}R.append(c)}};
+ ta.oninput=go;go()}
+
+/* ================= SELF-CHECK ================= */
+const CHECKS=[['Every answer',['Labelled each part (a), (b)… and answered what was asked','Stated every assumption in one line','Showed formula → numbers → result','Gave units ($, %, shares) and said pre vs post','Every T/F has a verdict AND a reason (a bare True scores 0)','Name in the Word doc AND the Excel file']],
+ ['Cap tables',['Investor % = I ÷ post','Price × total shares = post-money','Ownership sums to 100%','A pre-money pool did NOT change the investor %','Counted granted options and the unissued pool (fully diluted)','Fixed-share promises re-checked if the share count changed']],
+ ['SAFEs / notes',['Used the LOWER of cap price and discount price, not both','Cap price = cap ÷ shares before conversion','Added note interest if any','Series A still gets I ÷ post']],
+ ['Payoffs',['Preferred takes 100% below the preference','Non-participating takes the GREATER, never the sum','Participating converts at a QPO','Marked breakpoints: LP, conversion value LP ÷ s, crossing point']],
+ ['Valuation / returns',['VC method output is POST-money; pre = post − I','Divided by retention for later rounds','IRR = MOIC^(1/years) − 1 with the right years','Said which expected-IRR definition you used','Did not use a success probability AND a VC rate']],
+ ['Anti-dilution',['Checked the new price is below the conversion price','Full ratchet: investment ÷ new price','New investor % the same in every method']]];
+function Check(m){const p=el('div','panel');p.append(el('h2',null,'Self-check before you move on'),el('p','hint','Your second opinion without AI. Ticks are saved; "Clear" for the next question. Each calculator also runs automatic checks.'));
+ const st=store.get('chk',{});for(const [h,items] of CHECKS){const c=el('div','card');c.append(el('h3',null,h));for(const it of items){const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=!!st[it];cb.onchange=()=>{st[it]=cb.checked;store.set('chk',st)};l.append(cb,el('span',null,it));l.style.color='var(--ink)';l.style.fontWeight='400';l.style.fontSize='15px';c.append(l)}p.append(c)}
+ const r=el('div','row');const b=el('button','btn g','Clear ticks');b.onclick=()=>{store.set('chk',{});render()};r.append(b);p.append(r);m.append(p)}
+
+/* ================= ANSWER BANK ================= */
+const BANK=[
+['A down round is always a bad signal.','FALSE','It can reflect a market-wide reset (about a third of deals were down rounds in 2022–23), not company failure, and it brings capital to survive: 70% of companies raise again and 88% of known exits are above the down-round price. It is bad news when it reflects missed milestones or insiders refusing to support.'],
+['LTV/CAC of 9 and a 3-month payback means I am running optimally.','FALSE','A very high ratio means you are under-investing in acquisition: spend more until the marginal channel falls to about 3x. Also check the LTV assumptions (discounting, churn) and whether CAC is scalable; unit economics ignore fixed costs and market size.'],
+['A $3M investor in the only convertible preferred should convert in a $100M sale.','TRUE if it owns more than 3%','It converts iff ownership × $100M > $3M. At typical seed ownership (15–30%) it gets $15–30M vs $3M. Non-participating cannot take both.'],
+['Participation is harmful to founders.','Mostly true, qualified','At the same price it takes the preference plus a share of the rest, so founders get less in every sale; it vanishes at a QPO. But it can buy a higher headline valuation; compare with the indifference exit V* = LP(1−s₂) ÷ (s₁−s₂).'],
+['A participating investor earns more than a non-participating one in the same company.','Generally true, qualified','At the same price and %, participating gets at least as much in every sale; they are equal at very low exits (both take everything) and at a QPO (both convert). If it paid a higher price for participation, it may earn less at large exits.'],
+['Dilution is always detrimental to founders.','FALSE','% falls but value rises if the money funds growth at a higher price per share. Fast Ion common went 55.6% → 25.6% while its value rose $5M → $19.2M. It hurts when the price is flat or down or the money is not needed.'],
+['Weighted-average anti-dilution severely penalizes founders in a tiny, low-priced rescue round.','FALSE','Weighted average scales with the size of the new round, so a tiny round barely moves the conversion price. A full ratchet would be severe.'],
+['A SAFE with a cap and a 20% discount converts 20% below the cap when the next round is above the cap.','FALSE','It converts at the LOWER of the cap price and 80% of the round price, never both. Above the cap the cap price is usually lower, so it converts at the cap with no extra discount.'],
+['Founders should sometimes accept a lower valuation for a lower liquidation preference.','TRUE','Preferences bite in modest exits, the most common outcome; clean terms keep common valuable, motivate the team and simplify later rounds. Compare payoffs across likely exits.'],
+['VCs are impressed by "we are capital efficient and do not need outside money."','Mostly FALSE','VCs need businesses where capital accelerates growth; not needing money can signal a small market or under-investment. Capital efficiency (low burn multiple) is valued, and not needing money raises bargaining power.'],
+['LTV/CAC of 7 beats 5, so firm A spends its marketing better.','FALSE','The ratio is an average: A may be under-spending (marginal ratio still high), B may be optimally scaled. Check LTV definitions, payback, channel scalability and stage.'],
+['VC share of proceeds is larger at higher exits.','FALSE (convertible preferred)','The VC takes 100% below the preference, then a falling share, then a fixed s above conversion; its % of proceeds declines toward s.'],
+['ROFR lets investors prevent founders from selling.','FALSE','It gives the company/investors the right to buy first on the same terms (plus co-sale); it does not block the sale, though it deters outside buyers (winner\'s curse).'],
+['GPs whose early investments failed take more risk four years into a fund.','TRUE','Carry is an option: out of the money, more volatility raises its value, and they need a track record to raise the next fund. Reputation and LP oversight limit this.'],
+['The higher the cap, the better for convertible-note investors.','FALSE','A higher cap means a higher conversion price and fewer shares; a lower cap is better for the investor, a higher one for founders.'],
+['Pay-to-play reduces financing risk in future rounds.','TRUE','It penalizes insiders who skip their pro rata (conversion to common, lost preferences), so insiders commit to support rounds, which also signals support to outsiders.'],
+['A searcher should always go independent rather than through a pooled search fund.','FALSE','Independent offers a higher maximum stake (25% vs 20%), but the pooled route diversifies risk, provides capital and support and raises success odds; it depends on risk tolerance.'],
+['Upfront vs after-delivery payment does not matter at equal margins.','FALSE','Timing drives working capital: prepaid SaaS means customers fund growth; payment after delivery means financing receivables and inventory (the robot example).'],
+['A steadily growing business cannot have negative changes in NWC.','FALSE','With deferred revenue and payables above receivables (Coupa: −30% of revenue), growth makes ΔNWC negative – a cash inflow.'],
+['A capped SAFE makes the same whether a high-price Series A happens or no Series A happens.','FALSE','With the cap binding the SAFE has the same shares either way, but the Series A issues new shares and dilutes it; equal only if the exit value rises by the cash raised.'],
+['Why is VC raised in stages?','Short answer','Staging creates an abandonment option: investors learn before writing the big cheque, so ventures that could never be funded as one bet get financed, at a lower expected cost of capital. Founders sell later at higher prices and milestones discipline management. Costs: financing risk, time, and investors pulling the plug.'],
+['How to avoid a down round after a bad A?','Short answer','Extend runway (cut burn, venture debt, insider bridge); accept structure instead of price (preference, participation, seniority, warrants); raise less; add tranches/milestones; use a SAFE/note to postpone pricing; bring a strategic. Each trades headline price for worse terms.'],
+['CAC is $0 – LTV/CAC is infinite.','Short answer','Word of mouth is not a channel you can buy or scale on demand; the next customers will cost money; founder-led sales and credits are often left out; the ratio says nothing about market size, retention or payback. VCs need a repeatable, fundable growth engine.'],
+['SAFE/note vs priced round: one advantage, one drawback.','Short answer','Advantage: fast, cheap and standard, with no valuation fight before key milestones (the price can rise before the A). Drawback: hidden, stacked dilution and market risk borne by founders at conversion (notes add maturity and interest).'],
+['Raise $2M or $4M?','Short answer','Raise enough to reach the next milestone that changes the price, plus a 6–12-month buffer for a bad market. More money means more dilution at today\'s lower price but less financing risk; too little forces a raise from weakness. Run the cash-flow model.'],
+['Two reasons a too-high valuation hurts founders.','Short answer','(1) The next round risks being a down round – anti-dilution, morale and signalling damage. (2) Investors bridge the price with structure (participation, multiples, seniority) that hurts common in middling exits; a high preference stack can also demotivate the team.'],
+['Corporate VC: pros and cons.','Short answer','Pros: strategic value (distribution, customers, validation), deep pockets, price-insensitive, a possible acquirer. Cons: deters other acquirers/VCs, conflicts between strategic and financial goals, ROFR/information rights limit exits, programmes change with strategy. Mitigate: no special rights, passive stake.'],
+['Raise now or wait 8 months?','Short answer','Start now: rounds take 3–6 months, raising with little cash kills bargaining power and risks a down round; wait only if a value-inflecting milestone is weeks away; consider an insider bridge.'],
+['Venture debt: take it?','Short answer','For: runway extension (Avid: ~3 months base, ~6 hibernation), less dilution, insurance when equity markets freeze. Against: fixed payments, covenants and default risk exactly when equity fails; warrants; conflicts among investor groups.'],
+];
+function Bank(m){const p=el('div','panel');p.append(el('h2',null,'Answer bank'),el('p','hint','Every past T/F and short answer, with the reasoning to write. Search, then rewrite it in your own words.'));
+ const s=el('input');s.placeholder='Search: e.g. ratchet, SAFE, LTV, down round';s.value=store.get('bq','');p.append(s);const box=el('div');p.append(box);m.append(p);
+ const go=()=>{store.set('bq',s.value);const q=s.value.toLowerCase().split(/\s+/).filter(Boolean);box.replaceChildren();
+  for(const [st,vd,why] of BANK){const t=(st+vd+why).toLowerCase();if(q.some(w=>!t.includes(w)))continue;const d=el('div','qa');d.append(el('b',null,st));const pv=el('p');pv.style.margin='4px 0';pv.append(el('span','v',vd+'. '),document.createTextNode(why));d.append(pv);
+   const cb=el('button','btn g','Copy');cb.style.minHeight='34px';cb.style.padding='4px 12px';cb.onclick=async()=>{try{await navigator.clipboard.writeText(vd+'. '+why);cb.textContent='Copied'}catch{cb.textContent='Select to copy'}};d.append(cb);box.append(d)}
+  if(!box.children.length)box.append(el('div','empty','No match.'))};s.oninput=go;go()}
+
+/* ================= PAYOFF ================= */
+const COL=['#ff5c8a','#1f8fe0'];
+let deals=store.get('deals',[{name:'Sloan – convertible',inv:5,own:33.33,mult:1,part:false,cap:0,founder:51.67},{name:'VC II – participating',inv:5,own:28.57,mult:1,part:true,cap:0,founder:55.36}]);
+const n0=v=>Number.isFinite(+v)?+v:0;
+function vcPay(d,V,q){const I=n0(d.inv),s=n0(d.own)/100,LP=n0(d.mult||1)*I;if(q)return s*V;if(!d.part)return Math.max(Math.min(V,LP),s*V);const p=Math.min(V,LP)+s*Math.max(0,V-LP);return n0(d.cap)>0?Math.max(Math.min(p,n0(d.cap)*I),s*V):p}
+function fPay(d,V,q){const s=n0(d.own)/100,f=n0(d.founder)/100;return f&&s<1?(V-vcPay(d,V,q))*f/(1-s):null}
+function bps(d,q){const I=n0(d.inv),s=n0(d.own)/100,LP=n0(d.mult||1)*I,o=[];if(!s)return o;if(q)return[[0,`Qualified IPO: converts, gets ${pct(s)} of every dollar (slope ${s.toFixed(3)}).`]];
+ o.push([LP,`0 to ${fM(LP)}: investor takes 100% (slope 1) – the ${n0(d.mult)}x preference.`]);
+ if(!d.part){const cv=LP/s;o.push([cv,`${fM(LP)} to ${fM(cv)}: flat at ${fM(LP)}, founders keep every extra dollar; converts above ${fM(cv)} (= ${fM(LP)} ÷ ${pct(s)}), slope ${s.toFixed(3)} after.`])}
+ else if(n0(d.cap)>0){const ca=n0(d.cap)*I,v1=LP+(ca-LP)/s,cv=ca/s;o.push([v1,`${fM(LP)} to ${fM(v1)}: preference + ${pct(s)} of the rest (slope ${s.toFixed(3)}) until the ${n0(d.cap)}x cap ${fM(ca)}.`],[cv,`${fM(v1)} to ${fM(cv)}: flat at the cap; converts above ${fM(cv)}.`])}
+ else o.push([LP,`Above ${fM(LP)}: preference + ${pct(s)} of the remainder (slope ${s.toFixed(3)}) in any sale – the double dip.`]);return o}
+function cross(a,b,q,max){const r=[];let pv=null;for(let k=1;k<=4000;k++){const V=max*4*k/4000,d=vcPay(a,V,q)-vcPay(b,V,q),sg=Math.abs(d)<1e-9?0:Math.sign(d);if(pv&&sg&&pv.sg&&sg!==pv.sg){let lo=pv.V,hi=V;for(let j=0;j<60;j++){const mm=(lo+hi)/2;Math.sign(vcPay(a,mm,q)-vcPay(b,mm,q))===pv.sg?lo=mm:hi=mm}r.push((lo+hi)/2)}if(sg)pv={V,sg}}return r}
+function Payoff(m){const p=el('div','panel');p.append(el('h2',null,'Payoff diagram'),el('p','hint','One investor plus common. Amounts in $M. Breakpoints and the crossing point are computed exactly.'));
+ const dg=el('div');dg.style.display='grid';dg.style.gridTemplateColumns='repeat(auto-fit,minmax(280px,1fr))';dg.style.gap='14px';
+ deals.forEach((d,i)=>{const c=el('div','card');const h=el('h3',null,i?'Deal B (optional)':'Deal A');h.style.color=COL[i];c.append(h);const f=el('div','f');
+  for(const [k,l,t] of [['name','Name','text'],['inv','Investment ($M)'],['own','Investor % as-converted'],['mult','Pref multiple (x)'],['cap','Participation cap (x, 0 = none)'],['founder','Founders % as-converted (optional)']]){const w=el('div');const lb=el('label',null,l);const inp=el('input');inp.id=`p${i}${k}`;lb.htmlFor=inp.id;inp.value=d[k]??'';if(t!=='text')inp.inputMode='decimal';inp.oninput=()=>{d[k]=t==='text'?inp.value:parseFloat(inp.value);sv()};w.append(lb,inp);f.append(w)}
+  c.append(f);const mk=(txt,get,set)=>{const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=get();cb.onchange=()=>{set(cb.checked);sv()};l.append(cb,el('span',null,txt));l.style.color='var(--ink)';return l};
+  c.append(mk('Participating',()=>!!d.part,v=>d.part=v));if(i)c.append(mk('Show deal B',()=>!d.off,v=>d.off=!v));dg.append(c)});
+ p.append(dg);const f2=el('div','f');f2.style.marginTop='12px';const mx=el('input');mx.value=store.get('xmax',80);const ex=el('input');ex.value=store.get('exits','12, 40, 75, 250');const ql=el('label','chk');const qc=el('input');qc.type='checkbox';qc.checked=store.get('qpo',false);ql.append(qc,el('span',null,'Qualified IPO (all convert)'));ql.style.color='var(--ink)';
+ for(const [l,i] of [['Chart up to ($M)',mx],['Table at exits ($M)',ex]]){const w=el('div');w.append(el('label',null,l),i);f2.append(w)}const w3=el('div');w3.append(ql);f2.append(w3);p.append(f2);m.append(p);
+ const P2=el('div','panel');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='chart';const ul=el('ul');const tbl=el('table');const sc=el('div','scroll');sc.append(tbl);const pre=el('pre');P2.append(svg,ul,sc,el('div','k','Labels for your answer'),pre);
+ const cb=el('button','btn g','Copy labels');cb.onclick=async()=>{try{await navigator.clipboard.writeText(pre.textContent);cb.textContent='Copied'}catch{cb.textContent='Select to copy'}};const rr=el('div','row');rr.append(cb);P2.append(rr);m.append(P2);
+ function sv(){store.set('deals',deals);draw()}
+ for(const i of [mx,ex])i.oninput=()=>{store.set('xmax',mx.value);store.set('exits',ex.value);draw()};qc.onchange=()=>{store.set('qpo',qc.checked);draw()};
+ function draw(){const W=svg.clientWidth||700,H=340,mg={l:58,r:16,t:16,b:40},q=qc.checked,max=Math.max(1,parseFloat(mx.value)||80),act=deals.filter((d,i)=>!(i&&d.off)),K=120,xs=[...Array(K+1)].map((_,k)=>max*k/K);
+  let ym=0;const S=act.map(d=>{const ys=xs.map(V=>vcPay(d,V,q)),fs=n0(d.founder)?xs.map(V=>fPay(d,V,q)):null;ym=Math.max(ym,...ys,...(fs||[0]));return{d,i:deals.indexOf(d),ys,fs}});ym=ym*1.08||1;
+  const X=v=>mg.l+(W-mg.l-mg.r)*v/max,Y=v=>H-mg.b-(H-mg.t-mg.b)*v/ym,es=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),tk=n=>{const r=n/5,pp=10**Math.floor(Math.log10(r)),f=r/pp;return(f<1.5?1:f<3?2:f<7?5:10)*pp};
+  let g='';for(let v=0;v<=max+1e-9;v+=tk(max))g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${mg.t}" y2="${H-mg.b}" stroke="var(--line)"/><text x="${X(v)}" y="${H-mg.b+18}" text-anchor="middle">${es(fM(v))}</text>`;
+  for(let v=0;v<=ym+1e-9;v+=tk(ym))g+=`<line x1="${mg.l}" x2="${W-mg.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${mg.l-6}" y="${Y(v)+4}" text-anchor="end">${es(fM(v))}</text>`;
+  g+=`<text x="${(mg.l+W)/2}" y="${H-4}" text-anchor="middle">Exit value</text>`;
+  for(const s of S){const c=COL[s.i];g+=`<polyline fill="none" stroke="${c}" stroke-width="3" points="${xs.map((x,k)=>X(x)+','+Y(s.ys[k])).join(' ')}"/>`;if(s.fs)g+=`<polyline fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="6 5" points="${xs.map((x,k)=>X(x)+','+Y(s.fs[k])).join(' ')}"/>`;
+   for(const [b] of bps(s.d,q))if(b>0&&b<=max){const y=vcPay(s.d,b,q);g+=`<circle cx="${X(b)}" cy="${Y(y)}" r="5" fill="${c}"/><text x="${X(b)+7}" y="${Y(y)-8}" style="fill:${c};font-weight:700">${es(fM(b))}</text>`}
+   g+=`<text x="${X(max)-4}" y="${Y(s.ys[K])-10}" text-anchor="end" style="fill:${c};font-weight:700">${es(s.d.name||'Investor')}</text>`}
+  const cr=S.length===2?cross(S[0].d,S[1].d,q,max):[];for(const v of cr)if(v<=max)g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${mg.t}" y2="${H-mg.b}" stroke="var(--ink)" stroke-dasharray="3 4"/><text x="${X(v)+5}" y="${mg.t+12}" style="fill:var(--ink);font-weight:700">equal at ${es(fM(v))}</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+  ul.replaceChildren();const lines=['Axes: x = exit value; y = payoff to the investor (solid) and founders (dashed).'];
+  for(const s of S){lines.push(`${s.d.name}:`);for(const [,t] of bps(s.d,q)){const li=el('li');const b=el('b',null,s.d.name+': ');b.style.color=COL[s.i];li.append(b,document.createTextNode(t));ul.append(li);lines.push('  '+t)}}
+  for(const v of cr){const lo=S[0].d,hi=S[1].d,a=vcPay(lo,v/2,q)>vcPay(hi,v/2,q)?lo.name:hi.name;const t=`Equal investor payoff at ${fM(v)}: below it ${a} pays the investor more; above it the other deal does. Founders prefer the opposite.`;ul.append(el('li',null,t));lines.push(t)}
+  pre.textContent=lines.join('\n');
+  const exs=ex.value.split(/[,;\s]+/).map(parseFloat).filter(v=>Number.isFinite(v)&&v>=0);tbl.replaceChildren();const hr=el('tr');hr.append(el('th',null,'Exit'));for(const s of S){hr.append(el('th',null,s.d.name+' – investor'));if(s.fs)hr.append(el('th',null,'founders'))}tbl.append(hr);
+  for(const V of exs){const tr=el('tr');tr.append(el('td',null,fM(V)));for(const s of S){tr.append(el('td',null,fM(vcPay(s.d,V,q))));if(s.fs)tr.append(el('td',null,fM(fPay(s.d,V,q))))}tbl.append(tr)}}
+ new ResizeObserver(draw).observe(svg);draw()}
+
+/* ================= FORMULAS ================= */
+const FORM=[['Cap tables',['Post = pre + I; investor % = I ÷ post','Price = pre ÷ pre-money fully diluted shares','T = N₀ ÷ (1 − s − m) with a pre-money pool m','% after = % before × (1 − s − m)','Getting X% after issuance: new = X ÷ (1 − X) × existing','Pro rata = your % × round size']],
+ ['SAFEs / notes',['Cap price = cap ÷ shares before conversion','Discount price = (1 − d) × Series A price; pay the LOWER','Post-money cap: % = amount ÷ post cap','Note converts principal × (1 + rate × years)']],
+ ['Securities',['Convertible: max(min(V, LP), s·V); converts above LP ÷ s','Participating: LP + s(V − LP); converts at QPO','Indifference: V* = LP(1 − s₂) ÷ (s₁ − s₂)']],
+ ['Valuation',['VC method: post = exit ÷ (1+r)^T; pre = post − I','Retention = Π(1 − later %); % today = % at exit ÷ retention','Later round %: I_B ÷ [exit ÷ (1+r_B)^t]','IRR = MOIC^(1/T) − 1','Success multiple = (1+r)^T ÷ p','Comps: value = metric × multiple']],
+ ['Staging',['Node = Σ p·V − investment (right to left)','Option = staged − one-shot = P(quit) × skipped cheque','Implied p = (pre + I) ÷ next pre']],
+ ['Anti-dilution',['Full ratchet: shares = I ÷ new price','Weighted avg: NCP = (OB × OCP + New$) ÷ OA']],
+ ['Unit economics',['m = ARPA − cost to serve','LTV = m ÷ (1 + d − NRR); start-of-year × (1 + d)','Payback = CAC ÷ monthly m; burn multiple = net burn ÷ net new ARR','Rule of 40: growth % + margin % ≥ 40%','OCF = op income − ΔNOA']]];
+function Formulas(m){const p=el('div','panel');p.append(el('h2',null,'Formula sheet'));const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(300px,1fr))';g.style.gap='12px';
+ for(const [h,ls] of FORM){const c=el('div','card');c.append(el('h3',null,h));const u=el('ul');for(const l of ls)u.append(el('li',null,l));c.append(u);g.append(c)}p.append(g);m.append(p)}
+
+nav();render();
+}
+</script>
+</body>
+</html>

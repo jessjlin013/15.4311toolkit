@@ -10,9 +10,9 @@ An offline study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything
   - priced round with option pool shuffle, grant-to-target-%, quick dilution
   - SAFE/note conversion (cap vs discount), VC method, scenario MOIC/IRR
   - anti-dilution (none, full ratchet, weighted average), staging and implied probabilities, LTV/CAC
-- **Break down a question:** keyword rules map a pasted question to course topics, steps, ambiguities and traps.
+- **Break down a question:** paste a question and the closest answer-bank matches appear first, followed by the course topics, steps, ambiguities and traps.
 - **Self-check:** a checklist of common mistakes by topic.
-- **Answer bank:** past true/false and short-answer questions with reasoning, searchable.
+- **Answer bank:** 146 questions with reasoned answers: every question from the four practice exams (2023, practice final, 2024, 2025) plus predicted questions. Searchable and filterable by exam.
 - **Payoff diagram:** convertible vs participating (capped) preferred, with breakpoints and the crossover exit value.
 - **Formulas:** the course formula sheet.
 

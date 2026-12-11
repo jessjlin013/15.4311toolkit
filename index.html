@@ -302,7 +302,7 @@ function md(t){const lines=escH(t).split('\n');let out='',inList=false,inOl=fals
   if(hd)out+=`<h3 style="margin:12px 0 4px">${inline(hd[1])}</h3>`;else if(ul){if(!inList){out+='<ul>';inList=true}out+=`<li>${inline(ul[1])}</li>`}
   else if(ol){if(!inOl){out+='<ol>';inOl=true}out+=`<li>${inline(ol[1])}</li>`}else if(l.trim())out+=`<p style="margin:6px 0">${inline(l)}</p>`}
  return out+(inList?'</ul>':'')+(inOl?'</ol>':'')}
-async function askAI(question,matches,box,status,btn){const key=store.get('apikey','');if(!key){status.textContent='Paste your Anthropic API key in Connect (top right) first.';$('apikey')?.focus();return}
+async function askAI(question,matches,box,status,btn){const key=store.get('apikey','');if(!key){status.textContent='Paste key to connect top right';$('apikey')?.focus();return}
  const model='claude-sonnet-5-5',web=true;
  const ref=matches.map(([i])=>`- [${BANK[i].s}] Q: ${BANK[i].q}\n  A: ${BANK[i].v}. ${BANK[i].a}`).join('\n');
  const system=`${KB}

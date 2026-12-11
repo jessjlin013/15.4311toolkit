@@ -55,7 +55,7 @@ ul,ol{margin:4px 0;padding-left:20px}li{margin:3px 0}
 </head>
 <body>
 <header><div class="wrap">
-<h1>15.431 exam <b>toolkit</b> <span id="modeChip" style="font-size:14px;font-weight:700;vertical-align:middle;padding:4px 12px;border-radius:99px;margin-left:8px"></span></h1>
+<h1>15.431 exam <b>toolkit</b></h1>
 <nav id="nav"></nav>
 </div></header>
 <main class="wrap" id="main"></main>
@@ -74,9 +74,9 @@ const fM=v=>'$'+(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.to
 const irr=(m,t)=>t>0&&m>0?m**(1/t)-1:NaN;
 
 /* ================= TABS ================= */
-const TABS=[['plan','Exam plan'],['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
+const TABS=[['plan','Search & sources'],['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
 let cur=store.get('tab','plan');
-function nav(){const n=$('nav');n.replaceChildren();const ch=$('modeChip');if(ch){ch.textContent=store.get('noai',false)?'No-AI mode ON':'AI button available';ch.style.background=store.get('noai',false)?'#5fe0a8':'#ff5c8a';ch.style.color=store.get('noai',false)?'#06281b':'#fff'}for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
+function nav(){const n=$('nav');n.replaceChildren();for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
 function render(){const m=$('main');m.replaceChildren();({plan:Plan,calc:Calc,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
 
 
@@ -88,47 +88,16 @@ const LINKS=[
  ['Carta data','https://carta.com/data/','Dilution per round, option pool sizes, SAFE caps, founder ownership.'],
  ['Investopedia','https://www.investopedia.com/','Quick definitions to paraphrase (IRR, MOIC, liquidation preference, anti-dilution).'],
 ];
-const SITES=[['Google – web results only',''],['YC (SAFEs)','site:ycombinator.com'],['NVCA (terms)','site:nvca.org'],['Cooley (market data)','site:cooley.com OR site:cooleygo.com'],['Carta (data)','site:carta.com'],['Investopedia','site:investopedia.com']];
+const SITES=[['All of Google',''],['YC (SAFEs)','site:ycombinator.com'],['NVCA (terms)','site:nvca.org'],['Cooley (market data)','site:cooley.com OR site:cooleygo.com'],['Carta (data)','site:carta.com'],['Investopedia','site:investopedia.com']];
 function Plan(m){
- const noai=store.get('noai',false);
- const A=el('div','panel');A.append(el('h2',null,'Exam mode'));
- const ml=el('label','chk');const mc=el('input');mc.type='checkbox';mc.checked=noai;mc.onchange=()=>{store.set('noai',mc.checked);nav();render()};
- ml.append(mc,el('span',null,'No-AI mode – hide the "Answer with AI" button and its settings everywhere'));ml.style.color='var(--ink)';ml.style.fontSize='17px';A.append(ml);
- A.append(el('p','hint',noai?'No-AI mode is ON: nothing in this toolkit contacts an AI. Calculators, answer bank, breakdown, self-check and payoff diagrams are all rule-based and work offline.':'AI button is available in "Break down a question". Switch No-AI mode on if the exam is open internet but not open AI.'));
- m.append(A);
  const g=el('div','grid');const L=el('div'),R=el('div');g.append(L,R);m.append(g);
- // workflow
- const W=el('div','panel');W.append(el('h2',null,'Workflow for each question'));const ol=el('ol');
- for(const [t,tab] of [['Paste the question into Break down a question – use the answer-bank matches, steps, ambiguities and traps.','parse'],['Run the numbers in a Calculator (or the Excel workbook for multi-series waterfalls), then copy the show-your-work text.','calc'],['Write the explanation yourself, starting from the closest answer-bank entry.','bank'],['Run the Self-check list before moving on.','check']]){const li=el('li');li.append(document.createTextNode(t+' '));const b=el('button','btn g','Open');b.style.minHeight='32px';b.style.padding='2px 10px';b.onclick=()=>{cur=tab;store.set('tab',tab);nav();render()};li.append(b);ol.append(li)}
- W.append(ol);L.append(W);
- // time budget + timer
- const T=el('div','panel');T.append(el('h2',null,'Time budget'));const f=el('div','f');const inp=(id,lab,def)=>{const w=el('div');const l=el('label',null,lab);const i=el('input');i.id=id;l.htmlFor=id;i.inputMode='decimal';i.value=store.get(id,def);i.oninput=()=>{store.set(id,i.value);calc()};w.append(l,i);f.append(w);return i};
- const tm=inp('t_min','Exam length (minutes)',180),tp=inp('t_pts','Total points (incl. bonus you will try)',320),tr=inp('t_rev','Minutes kept for review',15),tq=inp('t_q','Points for this question',10);T.append(f);
- const out=el('div');out.style.marginTop='10px';T.append(out);
- const timer=el('div');timer.style.cssText='font-size:28px;font-weight:700;margin-top:12px';const tb=el('div','row');const bs=el('button','btn','Start exam timer'),bx=el('button','btn g','Reset');tb.append(bs,bx);T.append(timer,tb);
- function calc(){const per=(N(tm.value)-N(tr.value))/Math.max(1,N(tp.value));out.replaceChildren(el('p',null,`${per.toFixed(2)} minutes per point → this ${N(tq.value)}-point question: ${(per*N(tq.value)).toFixed(1)} minutes. Rough guide: 10-pt T/F ≈ ${(per*10).toFixed(0)} min, 20-pt short answer ≈ ${(per*20).toFixed(0)} min, 200-pt case ≈ ${(per*200).toFixed(0)} min.`))}
- calc();
- let iv;const tick=()=>{const st=store.get('t_start',0);if(!st){timer.textContent='Timer not started';return}const el2=(Date.now()-st)/60000,left=N(tm.value)-el2,per=(N(tm.value)-N(tr.value))/Math.max(1,N(tp.value));timer.textContent=left>0?`${Math.floor(left)}:${String(Math.floor((left%1)*60)).padStart(2,'0')} left · by now you should have ~${Math.min(N(tp.value),el2/per).toFixed(0)} pts done`:'Time is up – submit!'};
- bs.onclick=()=>{store.set('t_start',Date.now());tick()};bx.onclick=()=>{store.set('t_start',0);tick()};tick();iv=setInterval(()=>{if(!document.body.contains(timer))clearInterval(iv);else tick()},1000);
- L.append(T);
- // search
- const S=el('div','panel');S.append(el('h2',null,'Search Google without AI'),el('p','hint','These links open Google in "Web" mode (udm=14), which shows plain links without the AI Overview. You can also click the Web tab under Google\'s search bar.'));
+ const S=el('div','panel');S.append(el('h2',null,'Search Google'),el('p','hint','Type once, then pick where to search. Links open Google in "Web" mode (plain links).'));
  const si=el('input');si.placeholder='e.g. post-money safe conversion example';si.value=store.get('sq','');S.append(si);const lk=el('div','sel');lk.style.marginTop='10px';S.append(lk);
  const drawLinks=()=>{store.set('sq',si.value);lk.replaceChildren();for(const [t,op] of SITES){const a=el('a',null,t);a.target='_blank';a.rel='noopener';a.href='https://www.google.com/search?udm=14&q='+encodeURIComponent((op?op+' ':'')+si.value);a.style.cssText='border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none';lk.append(a)}};si.oninput=drawLinks;drawLinks();
  S.append(el('div','k','Search tricks'));const ul=el('ul');for(const t of ['site:nvca.org protective provisions – search one trusted site','"weighted average" anti-dilution formula – quotes force the exact phrase','filetype:pdf safe user guide – find the original document','Ctrl/Cmd + F inside a long page beats re-searching'])ul.append(el('li',null,t));S.append(ul);
- R.append(S);
- // avoid
- const V=el('div','panel');V.append(el('h2',null,'If AI is banned, avoid these'));const ul2=el('ul');
- for(const t of ['Google AI Overviews and AI Mode – use the links above or the Web tab','Gemini in Google Docs, Sheets and Gmail ("Help me write", side panel)','Bing / Copilot, ChatGPT, Claude, Perplexity','Grammarly or other AI rewriting suggestions','The "Answer with AI" button here – turn on No-AI mode above'])ul2.append(el('li',null,t));V.append(ul2);R.append(V);
- // bookmarks
- const B=el('div','panel');B.append(el('h2',null,'Sources worth bookmarking'),el('p','hint','Open each once before the exam so you know where things are.'));
- for(const [t,u,d] of LINKS){const c=el('div','qa');const a=el('a',null,t);a.href=u;a.target='_blank';a.rel='noopener';a.style.fontWeight='700';c.append(a,el('div','hint',d));B.append(c)}R.append(B);
- // backups checklist
- const C=el('div','panel');C.append(el('h2',null,'The night before'));const st=store.get('prep',{});
- for(const t of ['Download this toolkit (Exam_Toolkit.html) so it opens with no internet','Save Exam_Calculator.xlsx locally and open it once','Export the study guide to PDF from the doc menu','Open every bookmarked source once','Check this year\'s rules: open internet? AI allowed? Set No-AI mode accordingly','Do one past exam timed with this workflow','Charge laptop; name your Word and Excel files with your name']){const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=!!st[t];cb.onchange=()=>{st[t]=cb.checked;store.set('prep',st)};l.append(cb,el('span',null,t));l.style.color='var(--ink)';l.style.fontWeight='400';l.style.fontSize='15px';C.append(l)}
- const dl=el('p','hint');dl.style.marginTop='8px';dl.append(document.createTextNode('Offline copy: '));const a2=el('a',null,'download index.html from GitHub');a2.href='https://github.com/jessjlin013/15.4311toolkit/raw/main/index.html';a2.target='_blank';a2.rel='noopener';dl.append(a2,document.createTextNode(' (save it, then open the file in your browser).'));C.append(dl);
- L.append(C)}
-
+ L.append(S);
+ const B=el('div','panel');B.append(el('h2',null,'Sources worth bookmarking'));
+ for(const [t,u,d] of LINKS){const c=el('div','qa');const a=el('a',null,t);a.href=u;a.target='_blank';a.rel='noopener';a.style.fontWeight='700';c.append(a,el('div','hint',d));B.append(c)}R.append(B)}
 /* ================= CALCULATORS ================= */
 /* each: inputs [[key,label,default,(options)]], run(v)->{res:[[label,val]],work:[lines],checks:[[label,bool]]} */
 const CALCS={
@@ -263,11 +232,10 @@ const TOPICS=[
   steps:['State the trade-off, then the course mechanism, then a course example'],amb:[],traps:['One-sided answers: always give the trade-off']},
 ];
 function Parse(m){const g=el('div','grid'),L=el('div','panel'),R=el('div','panel');g.append(L,R);m.append(g);
- L.append(el('h2',null,'Break down a question'),el('p','hint','Paste the question. Matching answers from the answer bank appear first. For a new question, press "Answer with AI" to have Claude interpret and solve it live (needs internet and your API key). Below that: steps, ambiguities and traps for each topic detected – these work offline.'));
+ L.append(el('h2',null,'Break down a question'),el('p','hint','Paste the question. Matching answers from the answer bank appear first, then the steps, ambiguities and traps for each course topic it detects.'));
  const ta=el('textarea');ta.rows=14;ta.value=store.get('q','');L.append(ta);
  const go=()=>{store.set('q',ta.value);const q=ta.value;R.replaceChildren(el('h2',null,'Breakdown'));if(!q.trim()){R.append(el('div','empty','Paste a question to see the breakdown.'));return}
   const mt=matchBank(q);if(mt.length){const c=el('div','card');c.style.borderColor='var(--pink)';c.append(el('h3',null,'Answers from the bank (closest matches)'));if(mt[0][1]<0.4)c.append(el('p','hint','Weak matches only – check that the question really is the same before using an answer.'));for(const [i,s] of mt)c.append(qaCard(BANK[i],Math.min(1,s)));R.append(c)}else R.append(el('p','hint','No close match in the answer bank – use the breakdown below.'));
-  if(!store.get('noai',false))R.append(aiCard(q,mt));
   const parts=q.match(/\(([a-z]|\d+)\)|^\s*\d+[.)]\s/gim);if(parts)R.append(el('p',null,`Parts detected: ${parts.length} – answer each separately and label them.`));
   const nums=[...q.matchAll(/\$\s?[\d,.]+\s?(million|m|k|bn|billion)?|[\d,.]+\s?%|[\d,.]+\s?(million|m)\b|\b\d{1,3}(,\d{3})+\b|\b\d+(\.\d+)?\s?x\b/gi)].map(x=>x[0].trim());
   if(nums.length){const c=el('div','card');c.append(el('h3',null,'Numbers in the question'));const t=el('div');for(const n of [...new Set(nums)])t.append(el('span','tag',n));c.append(t);R.append(c)}
@@ -285,7 +253,7 @@ const CHECKS=[['Every answer',['Labelled each part (a), (b)… and answered what
  ['Payoffs',['Preferred takes 100% below the preference','Non-participating takes the GREATER, never the sum','Participating converts at a QPO','Marked breakpoints: LP, conversion value LP ÷ s, crossing point']],
  ['Valuation / returns',['VC method output is POST-money; pre = post − I','Divided by retention for later rounds','IRR = MOIC^(1/years) − 1 with the right years','Said which expected-IRR definition you used','Did not use a success probability AND a VC rate']],
  ['Anti-dilution',['Checked the new price is below the conversion price','Full ratchet: investment ÷ new price','New investor % the same in every method']]];
-function Check(m){const p=el('div','panel');p.append(el('h2',null,'Self-check before you move on'),el('p','hint','Your second opinion without AI. Ticks are saved; "Clear" for the next question. Each calculator also runs automatic checks.'));
+function Check(m){const p=el('div','panel');p.append(el('h2',null,'Self-check before you move on'),el('p','hint','Your second opinion. Ticks are saved; "Clear" for the next question. Each calculator also runs automatic checks.'));
  const st=store.get('chk',{});for(const [h,items] of CHECKS){const c=el('div','card');c.append(el('h3',null,h));for(const it of items){const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=!!st[it];cb.onchange=()=>{st[it]=cb.checked;store.set('chk',st)};l.append(cb,el('span',null,it));l.style.color='var(--ink)';l.style.fontWeight='400';l.style.fontSize='15px';c.append(l)}p.append(c)}
  const r=el('div','row');const b=el('button','btn g','Clear ticks');b.onclick=()=>{store.set('chk',{});render()};r.append(b);p.append(r);m.append(p)}
 
@@ -314,71 +282,6 @@ function matchBank(text){const segs=[text,...text.split(/\n+|(?=\(\s?[a-z]\s?\))
  for(const sg of segs){const qv=vec(tok(sg));DV.forEach((dv,i)=>{let s=0;for(const w in qv)if(dv[w])s+=qv[w]*dv[w];if(s>(best.get(i)||0))best.set(i,s)})}
  return [...best.entries()].filter(([,s])=>s>=0.22).sort((a,b)=>b[1]-a[1]).slice(0,6)}
 
-/* ================= LIVE AI (bring your own Anthropic API key) ================= */
-const KB=`COURSE: MIT 15.431 Entrepreneurial Finance (Rhodes-Kropf). Use THESE conventions, not generic ones.
-CAP TABLES: Post = pre + investment. Investor % = investment ÷ post. Price = pre-money ÷ pre-money FULLY DILUTED shares (granted options, unissued pool, new pool created in the round, and converting notes/SAFEs all count). A pool required as "X% of post" is created in the pre-money (option pool shuffle): it dilutes only existing holders; T = (issued shares) ÷ (1 − investor% − pool%). A bigger pool does NOT change the investor's % or $, it gives the investor more shares at a lower price. Getting X% after issuance: new shares = X/(1−X) × existing. Dilution is multiplicative: % after = % before × (1 − s − new pool%). Same money into the same company → compare competing term sheets by OWNERSHIP %, not headline valuation or paper value at the round price. Share count is a unit choice except for fixed-share promises (e.g. "350,000 options").
-SAFEs/NOTES: conversion price = LOWER of cap price and (1 − discount) × Series A price. Course cap price (pre-money cap) = cap ÷ shares before the SAFE converts. Post-money cap: SAFE % before the A = amount ÷ post-money cap. Series A price with converting instruments: X = [V(1−pool) − I − Σ non-binding amt/(1−d)] ÷ [existing shares + Σ binding amt/cap price]; test which caps bind and iterate. Notes: simple interest converts into shares; maturity gives holders leverage; notes are debt, senior. SAFE in a sale before a priced round: greater of purchase amount or as-converted value at the cap. Pre-money-cap SAFEs dilute each other; post-money-cap SAFEs dilute only founders. Founders bear the market risk at conversion. A HIGHER cap is better for founders, a lower cap for investors.
-SECURITIES: market standard is 1x non-participating convertible preferred. Convertible preferred payoff = max(min(V, LP), s·V); converts when s·V > LP, i.e. above V = LP ÷ s. Participating = LP + s(V − LP) in a sale; at a qualified IPO it converts (s·V). Capped participation: min(LP + s(V−LP), cap×I), converts when s·V > cap. 2x preference: claim = 2I. Indifference between convertible (share s1) and participating (s2): V* = LP(1−s2) ÷ (s1 − s2). Preferred gives downside protection, prevents take-the-money-and-run, cheap common for options, protective provisions; the headline post-money overstates true value. Seniority only matters below the total preference stack.
-ANTI-DILUTION: only triggers if new price < conversion price; it decides who pays for a down round (founders vs earlier investors), not the new investor's %. Full ratchet: protected shares = investment ÷ new price. Broad-based weighted average (course): NCP = (OB × OCP + New$) ÷ OA, OA = all shares after (iterate when pre-money $ is fixed); narrow-based excludes options. Weighted average scales with the size of the new round: a tiny round gives a tiny adjustment. Pay-to-play: non-participants lose preferred rights.
-VALUATION: VC method computes POST: post = exit ÷ (1+r)^T; % at exit = I ÷ post; retention = Π(1 − % sold in later rounds) × (1 − later pool top-ups); % today = % at exit ÷ retention; pre = post − I; shares T = N0 ÷ (1 − s − m), price = I ÷ (s·T). A later round priced at its own target: % = I_B ÷ [exit ÷ (1+r_B)^t]. IRR = MOIC^(1/T) − 1. High VC rates are mostly a failure premium: success multiple = (1+r)^T ÷ p; never apply a probability haircut AND a VC rate. Expected IRR across scenarios: say whether you average IRRs or take the IRR of expected cash flows. Comps: value = metric × comparable multiple. Exit delay sharply cuts IRR.
-STAGING: node value = Σ p·V − investment, work right to left; pre-money at a node = value at that node. Abandonment option = staged value − one-shot value = P(quit) × cheque skipped. Implied probability p = (pre + I) ÷ next pre-money. Sharper experiments → higher value, less dilution.
-UNIT ECONOMICS: m = ARPA − marginal cost to serve. LTV end-of-year = m ÷ (1 + d − NRR); start-of-year = m(1+d) ÷ (1+d−NRR); simple = m ÷ churn. LTV/CAC ~3x healthy, >5x likely under-investing, <1 destroys value; the ratio is an average, marginal CAC matters. Payback = CAC ÷ monthly contribution. Burn multiple = net burn ÷ net new ARR. Rule of 40. Operating CF = operating income − ΔNOA; negative NOA (deferred revenue, prepay) means growth releases cash.
-STRATEGY: staging creates an abandonment option; raise to the next value-inflecting milestone plus a buffer; too-high valuations risk down rounds and bring harsh structure; dilution is fine at a rising price; down rounds are not always fatal (70% raise again); every term gets renegotiated—ask who has power when it bites; corporate VC: strategic value vs signalling, conflicts, reduced exit options; venture debt: runway and less dilution vs covenants and default risk; ROFR does not block a founder sale; GPs with failing funds may gamble for resurrection; search funds: higher stake independent vs support and odds in pooled/accelerated search.
-GRADING: answers without work get no credit; stated assumptions earn partial credit; a T/F with no explanation scores 0; partial credit for good reasoning.`;
-const escH=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function md(t){const lines=escH(t).split('\n');let out='',inList=false,inOl=false;
- const inline=s=>s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
- for(const l of lines){const ul=l.match(/^\s*[-*•]\s+(.*)/),ol=l.match(/^\s*\d+[.)]\s+(.*)/),hd=l.match(/^#{1,4}\s+(.*)/);
-  if(!ul&&inList){out+='</ul>';inList=false}if(!ol&&inOl){out+='</ol>';inOl=false}
-  if(hd)out+=`<h3 style="margin:12px 0 4px">${inline(hd[1])}</h3>`;else if(ul){if(!inList){out+='<ul>';inList=true}out+=`<li>${inline(ul[1])}</li>`}
-  else if(ol){if(!inOl){out+='<ol>';inOl=true}out+=`<li>${inline(ol[1])}</li>`}else if(l.trim())out+=`<p style="margin:6px 0">${inline(l)}</p>`}
- return out+(inList?'</ul>':'')+(inOl?'</ol>':'')}
-async function askAI(question,matches,box,status,btn){const key=store.get('apikey','');if(!key){status.textContent='Add your Anthropic API key in the box below first.';return}
- const model=store.get('aimodel','claude-sonnet-5-5'),web=store.get('aiweb',true);
- const ref=matches.map(([i])=>`- [${BANK[i].s}] Q: ${BANK[i].q}\n  A: ${BANK[i].v}. ${BANK[i].a}`).join('\n');
- const system=`${KB}
-
-You are helping an MBA student answer an exam question for this course in real time. Interpret the question exactly as written, even if it is new.
-Format (plain markdown, concise, no preamble):
-## What is being asked
-One line per part.
-## Assumptions
-The assumptions you make where the question is ambiguous, with the course default.
-## Working
-For each part: formula, numbers plugged in, result. Check: ownership sums to 100%, investor % = I ÷ post, price × shares = post-money.
-## Answer
-The final answer for each part, ready to paste. For a true/false: verdict first, then mechanism, one number or course example, one caveat.
-Use course conventions above over generic ones. Use web search only for facts the course material doesn't cover (current market data, a company, a definition); say what you searched. If a reference answer below matches, reuse its reasoning but recompute any numbers that differ.
-${ref?'\nREFERENCE ANSWERS FROM THE COURSE ANSWER BANK (closest matches):\n'+ref:''}`;
- const msgs=[{role:'user',content:question}];const tools=web?[{type:'web_search_20250305',name:'web_search',max_uses:4}]:undefined;
- btn.disabled=true;box.replaceChildren();status.textContent=web?'Thinking and searching… (20–90 seconds)':'Thinking… (10–60 seconds)';
- const ctl=new AbortController();const stop=el('button','btn g','Stop');stop.onclick=()=>ctl.abort();status.after(stop);
- try{let content=[],stopReason='',rounds=0;
-  do{const body={model,max_tokens:4000,system,messages:rounds?[...msgs,{role:'assistant',content}]:msgs};if(tools)body.tools=tools;
-   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)});
-   const j=await r.json();if(!r.ok)throw new Error(j?.error?.message||('HTTP '+r.status));
-   content=rounds?[...content,...j.content]:j.content;stopReason=j.stop_reason;rounds++}while(stopReason==='pause_turn'&&rounds<4);
-  const text=content.filter(b=>b.type==='text').map(b=>b.text).join('');const searches=content.filter(b=>b.type==='server_tool_use').map(b=>b.input?.query).filter(Boolean);
-  const cites=new Map();for(const b of content)if(b.type==='text')for(const c of (b.citations||[]))if(c.url&&/^https:\/\//.test(c.url))cites.set(c.url,c.title||c.url);
-  const d=el('div');d.innerHTML=md(text);box.append(d);
-  if(searches.length){box.append(el('div','k','Searched the web for'));const u=el('ul');for(const s of searches)u.append(el('li',null,s));box.append(u)}
-  if(cites.size){box.append(el('div','k','Sources'));const u=el('ul');for(const [url,t] of cites){const li=el('li');const a=el('a',null,t);a.href=url;a.target='_blank';a.rel='noopener';li.append(a);u.append(li)}box.append(u)}
-  const cp=el('button','btn g','Copy answer');cp.onclick=async()=>{try{await navigator.clipboard.writeText(text);cp.textContent='Copied'}catch{cp.textContent='Select to copy'}};const row=el('div','row');row.append(cp);box.append(row);
-  status.textContent='Done – check the numbers against the calculators before submitting.'}
- catch(e){status.textContent=e.name==='AbortError'?'Stopped.':'AI error: '+e.message+(/web search/i.test(e.message)?' (turn off web search or enable it in the Claude Console)':'')}
- finally{btn.disabled=false;stop.remove()}}
-function aiCard(q,mt){const c=el('div','card');c.style.borderColor='var(--sky)';c.append(el('h3',null,'Answer this question live with AI'));
- c.append(el('p','hint','Sends the question (plus the course conventions and the bank matches above) to Claude through your own Anthropic API key, with optional web search. Needs internet; costs a few cents per question on your API account.'));
- const row=el('div','row');const go=el('button','btn','Answer with AI');const st=el('span','hint');st.style.margin='0';row.append(go,st);c.append(row);const box=el('div');box.style.marginTop='10px';c.append(box);
- go.onclick=()=>askAI(q,mt,box,st,go);
- const det=el('details');det.style.marginTop='12px';const sm=el('summary',null,store.get('apikey','')?'AI settings (key saved in this browser)':'AI settings – add your API key');sm.style.cursor='pointer';sm.style.fontWeight='600';det.append(sm);
- const f=el('div','f');f.style.marginTop='8px';
- const kw=el('div');const kl=el('label',null,'Anthropic API key (stored only in this browser)');const ki=el('input');ki.type='password';ki.id='apikey';kl.htmlFor='apikey';ki.placeholder='sk-ant-…';ki.value=store.get('apikey','');ki.oninput=()=>store.set('apikey',ki.value.trim());kw.append(kl,ki);
- const mw=el('div');const ml=el('label',null,'Model');const ms=el('select');ms.id='aimodel';ml.htmlFor='aimodel';for(const [v,t] of [['claude-sonnet-5-5','Claude Sonnet 5.5 (fast, cheaper)'],['claude-opus-5-5','Claude Opus 5.5 (most careful)']]){const o=el('option',null,t);o.value=v;ms.append(o)}ms.value=store.get('aimodel','claude-sonnet-5-5');ms.onchange=()=>store.set('aimodel',ms.value);mw.append(ml,ms);
- const ww=el('div');const wl=el('label','chk');const wc=el('input');wc.type='checkbox';wc.checked=store.get('aiweb',true);wc.onchange=()=>store.set('aiweb',wc.checked);wl.append(wc,el('span',null,'Allow web search'));wl.style.color='var(--ink)';wl.style.marginTop='26px';ww.append(wl);
- f.append(kw,mw,ww);det.append(f);
- const help=el('p','hint');help.style.marginTop='8px';help.append(document.createTextNode('Get a key at '));const a=el('a',null,'platform.claude.com');a.href='https://platform.claude.com/settings/keys';a.target='_blank';a.rel='noopener';help.append(a,document.createTextNode(' → API keys. Never paste the key into the GitHub repo. "Forget key" clears it from this browser.'));det.append(help);
- const fk=el('button','btn g','Forget key');fk.onclick=()=>{store.set('apikey','');ki.value=''};det.append(fk);c.append(det);return c}
 /* ================= PAYOFF ================= */
 const COL=['#ff5c8a','#1f8fe0'];
 let deals=store.get('deals',[{name:'Sloan – convertible',inv:5,own:33.33,mult:1,part:false,cap:0,founder:51.67},{name:'VC II – participating',inv:5,own:28.57,mult:1,part:true,cap:0,founder:55.36}]);

@@ -55,7 +55,7 @@ ul,ol{margin:4px 0;padding-left:20px}li{margin:3px 0}
 </head>
 <body>
 <header><div class="wrap">
-<h1>15.431 exam <b>toolkit</b></h1>
+<h1>15.431 exam <b>toolkit</b> <span id="modeChip" style="font-size:14px;font-weight:700;vertical-align:middle;padding:4px 12px;border-radius:99px;margin-left:8px"></span></h1>
 <nav id="nav"></nav>
 </div></header>
 <main class="wrap" id="main"></main>
@@ -74,10 +74,60 @@ const fM=v=>'$'+(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.to
 const irr=(m,t)=>t>0&&m>0?m**(1/t)-1:NaN;
 
 /* ================= TABS ================= */
-const TABS=[['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
-let cur=store.get('tab','calc');
-function nav(){const n=$('nav');n.replaceChildren();for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
-function render(){const m=$('main');m.replaceChildren();({calc:Calc,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
+const TABS=[['plan','Exam plan'],['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
+let cur=store.get('tab','plan');
+function nav(){const n=$('nav');n.replaceChildren();const ch=$('modeChip');if(ch){ch.textContent=store.get('noai',false)?'No-AI mode ON':'AI button available';ch.style.background=store.get('noai',false)?'#5fe0a8':'#ff5c8a';ch.style.color=store.get('noai',false)?'#06281b':'#fff'}for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
+function render(){const m=$('main');m.replaceChildren();({plan:Plan,calc:Calc,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
+
+
+/* ================= EXAM PLAN ================= */
+const LINKS=[
+ ['Y Combinator SAFE documents + Safe User Guide','https://www.ycombinator.com/documents','SAFE forms (post-money cap, discount, MFN) and the user guide with sample conversion math.'],
+ ['NVCA model legal documents','https://nvca.org/model-legal-documents/','The standard term sheet, charter and investor agreements – look up exact wording of any clause.'],
+ ['Cooley GO – venture financing data','https://www.cooleygo.com/data/','Quarterly “what is market” data: up/down rounds, pay-to-play, participation, dividends, pre-money valuations.'],
+ ['Carta data','https://carta.com/data/','Dilution per round, option pool sizes, SAFE caps, founder ownership.'],
+ ['Investopedia','https://www.investopedia.com/','Quick definitions to paraphrase (IRR, MOIC, liquidation preference, anti-dilution).'],
+];
+const SITES=[['Google – web results only',''],['YC (SAFEs)','site:ycombinator.com'],['NVCA (terms)','site:nvca.org'],['Cooley (market data)','site:cooley.com OR site:cooleygo.com'],['Carta (data)','site:carta.com'],['Investopedia','site:investopedia.com']];
+function Plan(m){
+ const noai=store.get('noai',false);
+ const A=el('div','panel');A.append(el('h2',null,'Exam mode'));
+ const ml=el('label','chk');const mc=el('input');mc.type='checkbox';mc.checked=noai;mc.onchange=()=>{store.set('noai',mc.checked);nav();render()};
+ ml.append(mc,el('span',null,'No-AI mode – hide the "Answer with AI" button and its settings everywhere'));ml.style.color='var(--ink)';ml.style.fontSize='17px';A.append(ml);
+ A.append(el('p','hint',noai?'No-AI mode is ON: nothing in this toolkit contacts an AI. Calculators, answer bank, breakdown, self-check and payoff diagrams are all rule-based and work offline.':'AI button is available in "Break down a question". Switch No-AI mode on if the exam is open internet but not open AI.'));
+ m.append(A);
+ const g=el('div','grid');const L=el('div'),R=el('div');g.append(L,R);m.append(g);
+ // workflow
+ const W=el('div','panel');W.append(el('h2',null,'Workflow for each question'));const ol=el('ol');
+ for(const [t,tab] of [['Paste the question into Break down a question – use the answer-bank matches, steps, ambiguities and traps.','parse'],['Run the numbers in a Calculator (or the Excel workbook for multi-series waterfalls), then copy the show-your-work text.','calc'],['Write the explanation yourself, starting from the closest answer-bank entry.','bank'],['Run the Self-check list before moving on.','check']]){const li=el('li');li.append(document.createTextNode(t+' '));const b=el('button','btn g','Open');b.style.minHeight='32px';b.style.padding='2px 10px';b.onclick=()=>{cur=tab;store.set('tab',tab);nav();render()};li.append(b);ol.append(li)}
+ W.append(ol);L.append(W);
+ // time budget + timer
+ const T=el('div','panel');T.append(el('h2',null,'Time budget'));const f=el('div','f');const inp=(id,lab,def)=>{const w=el('div');const l=el('label',null,lab);const i=el('input');i.id=id;l.htmlFor=id;i.inputMode='decimal';i.value=store.get(id,def);i.oninput=()=>{store.set(id,i.value);calc()};w.append(l,i);f.append(w);return i};
+ const tm=inp('t_min','Exam length (minutes)',180),tp=inp('t_pts','Total points (incl. bonus you will try)',320),tr=inp('t_rev','Minutes kept for review',15),tq=inp('t_q','Points for this question',10);T.append(f);
+ const out=el('div');out.style.marginTop='10px';T.append(out);
+ const timer=el('div');timer.style.cssText='font-size:28px;font-weight:700;margin-top:12px';const tb=el('div','row');const bs=el('button','btn','Start exam timer'),bx=el('button','btn g','Reset');tb.append(bs,bx);T.append(timer,tb);
+ function calc(){const per=(N(tm.value)-N(tr.value))/Math.max(1,N(tp.value));out.replaceChildren(el('p',null,`${per.toFixed(2)} minutes per point → this ${N(tq.value)}-point question: ${(per*N(tq.value)).toFixed(1)} minutes. Rough guide: 10-pt T/F ≈ ${(per*10).toFixed(0)} min, 20-pt short answer ≈ ${(per*20).toFixed(0)} min, 200-pt case ≈ ${(per*200).toFixed(0)} min.`))}
+ calc();
+ let iv;const tick=()=>{const st=store.get('t_start',0);if(!st){timer.textContent='Timer not started';return}const el2=(Date.now()-st)/60000,left=N(tm.value)-el2,per=(N(tm.value)-N(tr.value))/Math.max(1,N(tp.value));timer.textContent=left>0?`${Math.floor(left)}:${String(Math.floor((left%1)*60)).padStart(2,'0')} left · by now you should have ~${Math.min(N(tp.value),el2/per).toFixed(0)} pts done`:'Time is up – submit!'};
+ bs.onclick=()=>{store.set('t_start',Date.now());tick()};bx.onclick=()=>{store.set('t_start',0);tick()};tick();iv=setInterval(()=>{if(!document.body.contains(timer))clearInterval(iv);else tick()},1000);
+ L.append(T);
+ // search
+ const S=el('div','panel');S.append(el('h2',null,'Search Google without AI'),el('p','hint','These links open Google in "Web" mode (udm=14), which shows plain links without the AI Overview. You can also click the Web tab under Google\'s search bar.'));
+ const si=el('input');si.placeholder='e.g. post-money safe conversion example';si.value=store.get('sq','');S.append(si);const lk=el('div','sel');lk.style.marginTop='10px';S.append(lk);
+ const drawLinks=()=>{store.set('sq',si.value);lk.replaceChildren();for(const [t,op] of SITES){const a=el('a',null,t);a.target='_blank';a.rel='noopener';a.href='https://www.google.com/search?udm=14&q='+encodeURIComponent((op?op+' ':'')+si.value);a.style.cssText='border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none';lk.append(a)}};si.oninput=drawLinks;drawLinks();
+ S.append(el('div','k','Search tricks'));const ul=el('ul');for(const t of ['site:nvca.org protective provisions – search one trusted site','"weighted average" anti-dilution formula – quotes force the exact phrase','filetype:pdf safe user guide – find the original document','Ctrl/Cmd + F inside a long page beats re-searching'])ul.append(el('li',null,t));S.append(ul);
+ R.append(S);
+ // avoid
+ const V=el('div','panel');V.append(el('h2',null,'If AI is banned, avoid these'));const ul2=el('ul');
+ for(const t of ['Google AI Overviews and AI Mode – use the links above or the Web tab','Gemini in Google Docs, Sheets and Gmail ("Help me write", side panel)','Bing / Copilot, ChatGPT, Claude, Perplexity','Grammarly or other AI rewriting suggestions','The "Answer with AI" button here – turn on No-AI mode above'])ul2.append(el('li',null,t));V.append(ul2);R.append(V);
+ // bookmarks
+ const B=el('div','panel');B.append(el('h2',null,'Sources worth bookmarking'),el('p','hint','Open each once before the exam so you know where things are.'));
+ for(const [t,u,d] of LINKS){const c=el('div','qa');const a=el('a',null,t);a.href=u;a.target='_blank';a.rel='noopener';a.style.fontWeight='700';c.append(a,el('div','hint',d));B.append(c)}R.append(B);
+ // backups checklist
+ const C=el('div','panel');C.append(el('h2',null,'The night before'));const st=store.get('prep',{});
+ for(const t of ['Download this toolkit (Exam_Toolkit.html) so it opens with no internet','Save Exam_Calculator.xlsx locally and open it once','Export the study guide to PDF from the doc menu','Open every bookmarked source once','Check this year\'s rules: open internet? AI allowed? Set No-AI mode accordingly','Do one past exam timed with this workflow','Charge laptop; name your Word and Excel files with your name']){const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=!!st[t];cb.onchange=()=>{st[t]=cb.checked;store.set('prep',st)};l.append(cb,el('span',null,t));l.style.color='var(--ink)';l.style.fontWeight='400';l.style.fontSize='15px';C.append(l)}
+ const dl=el('p','hint');dl.style.marginTop='8px';dl.append(document.createTextNode('Offline copy: '));const a2=el('a',null,'download index.html from GitHub');a2.href='https://github.com/jessjlin013/15.4311toolkit/raw/main/index.html';a2.target='_blank';a2.rel='noopener';dl.append(a2,document.createTextNode(' (save it, then open the file in your browser).'));C.append(dl);
+ L.append(C)}
 
 /* ================= CALCULATORS ================= */
 /* each: inputs [[key,label,default,(options)]], run(v)->{res:[[label,val]],work:[lines],checks:[[label,bool]]} */
@@ -217,7 +267,7 @@ function Parse(m){const g=el('div','grid'),L=el('div','panel'),R=el('div','panel
  const ta=el('textarea');ta.rows=14;ta.value=store.get('q','');L.append(ta);
  const go=()=>{store.set('q',ta.value);const q=ta.value;R.replaceChildren(el('h2',null,'Breakdown'));if(!q.trim()){R.append(el('div','empty','Paste a question to see the breakdown.'));return}
   const mt=matchBank(q);if(mt.length){const c=el('div','card');c.style.borderColor='var(--pink)';c.append(el('h3',null,'Answers from the bank (closest matches)'));if(mt[0][1]<0.4)c.append(el('p','hint','Weak matches only – check that the question really is the same before using an answer.'));for(const [i,s] of mt)c.append(qaCard(BANK[i],Math.min(1,s)));R.append(c)}else R.append(el('p','hint','No close match in the answer bank – use the breakdown below.'));
-  R.append(aiCard(q,mt));
+  if(!store.get('noai',false))R.append(aiCard(q,mt));
   const parts=q.match(/\(([a-z]|\d+)\)|^\s*\d+[.)]\s/gim);if(parts)R.append(el('p',null,`Parts detected: ${parts.length} – answer each separately and label them.`));
   const nums=[...q.matchAll(/\$\s?[\d,.]+\s?(million|m|k|bn|billion)?|[\d,.]+\s?%|[\d,.]+\s?(million|m)\b|\b\d{1,3}(,\d{3})+\b|\b\d+(\.\d+)?\s?x\b/gi)].map(x=>x[0].trim());
   if(nums.length){const c=el('div','card');c.append(el('h3',null,'Numbers in the question'));const t=el('div');for(const n of [...new Set(nums)])t.append(el('span','tag',n));c.append(t);R.append(c)}

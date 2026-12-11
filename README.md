@@ -6,6 +6,7 @@ A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in 
 
 ## What's inside
 
+- **Exam plan:** No-AI mode switch, per-question workflow, time budget and exam timer, Google search links that skip AI Overviews (udm=14), sources to bookmark, and a night-before checklist.
 - **Calculators**, each showing its work and running automatic checks:
   - priced round with option pool shuffle, grant-to-target-%, quick dilution
   - SAFE/note conversion (cap vs discount), VC method, scenario MOIC/IRR

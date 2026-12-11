@@ -1,6 +1,6 @@
 # 15.431 Exam Toolkit
 
-A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in the browser from a single file (`index.html`). No AI and no server: everything works offline once the page is loaded.
+A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in the browser from a single file (`index.html`). Everything works offline once the page is loaded, except the optional **Breakdown** button, which sends the question to Claude (with web search) using an Anthropic API key pasted once into **Connect** (top right). The key is saved only in your browser.
 
 **Live site:** https://jessjlin013.github.io/15.4311toolkit/
 

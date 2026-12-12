@@ -698,49 +698,109 @@ function ctRun(S){
  return{cols,notes,work}}
 
 /* ---- question parser ---- */
-function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,grants:[],events:[],detail:false};const txt=q.replace(/\s+/g,' ');
- const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"])/);let pos=0;const sp=sents.map(s=>{const o={s,at:pos};pos+=s.length+1;return o});
- const U='(million|mil|mm|m|k|thousand|billion|b)?\\b';
- // shares
- let m=txt.match(new RegExp('share count(?: of| to| was| is)?\\s*([\\d.,]+)\\s*'+U,'i'))||txt.match(new RegExp('([\\d.,]+)\\s*'+U+'\\s*(?:total |common |founder )?shares','i'));
- if(m){S.N=ctNum(m[1],m[2]);msgs.push(`Total initial shares: ${sh(S.N)}`)}else msgs.push('Total initial shares: not found – enter it.');
- // founders
- const full=[...txt.matchAll(/\b([A-Z][a-z]+) ([A-Z][a-zA-Z'-]+)\b/g)].map(x=>[x[1],x[0]]);
- for(const x of txt.matchAll(/\b([A-Z][a-z]+)(?: [A-Z][a-z]+)? (?:should |will |would )?(?:get|gets|receives?|owns?|has|takes?|holds?|keeps?)(?: about| an?)? (\d+(?:\.\d+)?)\s*%/g)){
-  const f=full.find(y=>y[0]===x[1]);S.founders.push({n:f?f[1]:x[1],p:+x[2]})}
- if(S.founders.length)msgs.push('Founders: '+S.founders.map(f=>`${f.n} ${f.p}%`).join(', '));else{S.founders=[{n:'Founder 1',p:50},{n:'Founder 2',p:40}];msgs.push('Founders: not found – edit the rows.')}
- m=txt.match(/(\d+(?:\.\d+)?)\s*%\s*(?:employee )?(?:stock )?option pool/i)||txt.match(/option pool (?:of|equal to|at) (\d+(?:\.\d+)?)\s*%/i);
- S.pool=m?+m[1]:Math.max(0,100-S.founders.reduce((a,f)=>a+f.p,0));msgs.push(`Option pool: ${S.pool}%${m?'':' (= 100% − founders)'}`);
- // events in order
+function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,grants:[],events:[],detail:false};
+ let txt=q.replace(/\s+/g,' ').replace(/(\d+(?:\.\d+)?)\s*per\s?cent\b/gi,'$1%');
+ const WN2={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,'a half':0.5};
+ txt=txt.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)(?: and a half)?\s+(million|thousand|billion)\b/gi,(m0,w,u)=>WN2[w.toLowerCase()]+(/and a half/i.test(m0)?.5:0)+' '+u);
+ txt=txt.replace(/(\d+(?:\.\d+)?)\s*(million|thousand|billion)\s+dollars?\b/gi,'$$$1 $2');
+ const U='(million|mil|mm|m|k|thousand|billion|b)?\\b',NUM='([\\d.,]+)\\s*'+U;
+ const wn=w=>{w=String(w).toLowerCase();return WORDNUM[w]||+w};
+ // sections (background = before the first "Section n:")
+ const secRe=/Section\s+(?:\d+|[A-Z])\b\s*[:.–-]/g;const secStarts=[0,...[...txt.matchAll(secRe)].map(x=>x.index)];const secOf=at=>{let k=0;for(let i=0;i<secStarts.length;i++)if(at>=secStarts[i])k=i;return k};
+ const secHead=k=>k?txt.slice(secStarts[k],secStarts[k]+80):'';
+ const secEnd=i=>i+1<secStarts.length?secStarts[i+1]:txt.length;let fk=secStarts.findIndex((st,i)=>i>0&&/\$\s*\d/.test(txt.slice(st,secEnd(i))));const bg=fk>0?txt.slice(0,secStarts[fk]):txt;
+ const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"(])/);let pos=0;const sp=sents.map(s=>{const o={s,at:txt.indexOf(s,pos)};pos=o.at+s.length;return o});
+ // ---- total shares
+ let m=bg.match(new RegExp('share count(?: of| to| was| is| at)?\\s*'+NUM,'i'))||bg.match(new RegExp('total (?:of )?'+NUM+'\\s*(?:total |common )?shares','i'))||bg.match(new RegExp(NUM+'\\s*(?:total )?shares (?:in total|outstanding|total|fully diluted)','i'))||bg.match(new RegExp('(?:issue|issues|issued|authori[sz]e[sd]?) '+NUM+'\\s*shares','i'))||bg.match(new RegExp('(?:has|have|with|there are|pick|picks|choose|chose|settle on|settled on) '+NUM+'\\s*(?:total |common )?shares','i'));
+ let Nexplicit=m?ctNum(m[1],m[2]):0;
+ // ---- founders
+ const names=[...bg.matchAll(/\b([A-Z][a-z]+)(?: ([A-Z][a-zA-Z'-]+))?\b/g)].map(x=>({first:x[1],full:x[0]}));
+ const fullName=f=>{const c=names.find(y=>y.first===f&&y.full.includes(' '));return c?c.full:f};
+ const NOTNAME=/^(The|They|Background|Section|Series|Seed|Founders?|Their|She|He|His|Her|After|Before|Two|Three|Four|Five|Six|In|On|At|To|A|An|And|Also|Later|Then|When|Both|Each|With|Of|For|This|That|Its|It|Company|Inc|LLC|SAFE|Pre|Post|CEO|CTO|MIT|Stanford|Harvard)$/;
+ const isName=w=>!NOTNAME.test(w);
+ const fsh=[];// founders by shares
+ for(const x of bg.matchAll(new RegExp('\\b([A-Z][a-z]+)(?: [A-Z][a-zA-Z\'-]+)? (?:holds|owns|has|gets|receives|keeps|will (?:hold|own|get|receive)|is (?:given|issued))(?: about)? '+NUM+'\\s*(?:founder |common )?shares','g')))if(isName(x[1]))fsh.push({n:fullName(x[1]),s:ctNum(x[2],x[3])});
+ {const ea=bg.match(new RegExp('(you and your co-?founder|both founders|the (two|three|four) (?:co-?)?founders|(two|three|four) (?:co-?)?founders)[^.]{0,40}?each (?:took|get|gets|receive|received|hold|holds|own|owns|were given|was given) '+NUM+'\\s*(?:founder |common )?shares','i'));if(ea&&!fsh.length){const k=/you and your/i.test(ea[1])||/both/i.test(ea[1])?2:wn(ea[2]||ea[3]);for(let i=0;i<k;i++)fsh.push({n:k===2&&/you/i.test(ea[1])?(i?'Co-founder':'You'):'Founder '+(i+1),s:ctNum(ea[4],ea[5])})}}
+ if(!fsh.length)for(const x of bg.matchAll(new RegExp('\\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\\s*:\\s*'+NUM+'\\s*(?:founder |common )?shares','g')))if(isName(x[1].split(' ')[0])&&!/pool|option/i.test(x[1]))fsh.push({n:x[1],s:ctNum(x[2],x[3])});
+ {const nl='\\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?:, ([A-Z][a-z]+(?: [A-Z][a-z]+)?))?,? and ([A-Z][a-z]+(?: [A-Z][a-z]+)?)';
+  const e1=bg.match(new RegExp(nl+'[^.]{0,30}?each (?:hold|holds|own|owns|took|take|get|gets|receive|receives|have|has) '+NUM+'\\s*(?:founder |common )?shares'));
+  if(e1&&!fsh.length){for(const n of [e1[1],e1[2],e1[3]].filter(Boolean))if(isName(n.split(' ')[0]))fsh.push({n,s:ctNum(e1[4],e1[5])})}
+  const e2=bg.match(new RegExp(nl+'[^.]{0,30}?each (?:hold|holds|own|owns|get|gets|receive|receives|have|has|take|takes) (\\d+(?:\\.\\d+)?)\\s*%'));
+  if(e2&&!fsh.length){S._eachPct={names:[e2[1],e2[2],e2[3]].filter(Boolean),p:+e2[4]}}}
+ let poolSh=0;{const pm=bg.match(new RegExp('(?:option pool|esop|option plan)\\s*:\\s*'+NUM+'\\s*(?:shares|options)','i'))||bg.match(new RegExp('(?:reserves?|reserved|sets? aside|allocates?|creates?|created)\\s+(?:an? )?(?:option pool of )?'+NUM+'\\s*shares','i'))||bg.match(new RegExp(NUM+'\\s*(?:shares |options )?(?:are |is )?(?:reserved|set aside|allocated|go(?:es)? to)[^.]{0,40}?(?:option|employee|esop)','i'))||bg.match(new RegExp('(?:option pool|esop|option plan) (?:of|with|holds|has) '+NUM+'\\s*(?:shares|options)','i'));if(pm)poolSh=ctNum(pm[1],pm[2])}
+ if(fsh.length){const tot=Nexplicit||fsh.reduce((a,f)=>a+f.s,0)+poolSh;S.N=tot;for(const f of fsh)S.founders.push({n:f.n,p:+(f.s/tot*100).toFixed(6)});if(poolSh)S.pool=+(poolSh/tot*100).toFixed(6)}
+ if(S._eachPct&&!S.founders.length){for(const n of S._eachPct.names)S.founders.push({n,p:S._eachPct.p})}delete S._eachPct;
+ if(!S.founders.length){// percentages: "X should get 40%", "X (55%)", "X will own 40% and Y 30% respectively"
+  for(const x of bg.matchAll(/\b([A-Z][a-z]+)(?: [A-Z][a-z]+)? (?:should |will |would )?(?:get|gets|receives?|owns?|has|takes?|holds?|keeps?)(?: about| an?)? (\d+(?:\.\d+)?)\s*%/g))if(isName(x[1])&&!S.founders.some(f=>f.n===fullName(x[1])))S.founders.push({n:fullName(x[1]),p:+x[2]});
+  for(const x of bg.matchAll(/\b([A-Z][a-z]+)(?: [A-Z][a-z]+)? \((\d+(?:\.\d+)?)\s*%\)/g))if(isName(x[1])&&!S.founders.some(f=>f.n===fullName(x[1])))S.founders.push({n:fullName(x[1]),p:+x[2]});
+  for(const x of bg.matchAll(/(?:should get|gets|get|will (?:own|get|hold)|owns?|holds?)[^.]{0,30}?(\d+(?:\.\d+)?)\s*%/g)){} // placeholder
+  for(const x of bg.matchAll(/([A-Z][a-z]+(?: [A-Z]\.)?(?: [A-Z][a-z]+)?) [–—-][^→%]{0,160}?(?:→|->|:)\s*(\d+(?:\.\d+)?)\s*%/g))if(isName(x[1].split(' ')[0])&&!S.founders.some(f=>f.n===x[1]))S.founders.push({n:x[1],p:+x[2]});
+  {const fl=bg.match(/Founders?\s*:\s*([^.]*)/i);if(fl&&!S.founders.length)for(const x of fl[1].matchAll(/([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s*\(?(\d+(?:\.\d+)?)\s*%/g))if(isName(x[1].split(' ')[0]))S.founders.push({n:x[1],p:+x[2]})}
+  // second founder in "X should get 40%, Y 30%"
+  for(const x of bg.matchAll(/,\s*(?:and\s+)?([A-Z][a-z]+) (\d+(?:\.\d+)?)\s*%/g))if(isName(x[1])&&!S.founders.some(f=>f.n===fullName(x[1])))S.founders.push({n:fullName(x[1]),p:+x[2]});
+  const resp=bg.split(/(?<=[.!?])\s+/).find(s=>/respectively/i.test(s));
+  if(resp&&!S.founders.length){const pc=[...resp.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map(x=>+x[1]);const nm=[...resp.split(/\d/)[0].matchAll(/\b([A-Z][a-z]+)(?: [A-Z][a-z]+)?/g)].map(x=>x[1]).filter(isName);
+   nm.slice(0,pc.length).forEach((n,i)=>S.founders.push({n:fullName(n),p:pc[i]}))}
+  // equal split
+  if(!S.founders.length&&/equally|equal (?:split|shares|stakes)|evenly/i.test(bg)){const NM='([A-Z][a-z]+(?: [A-Z][a-z]+)?)';const nm=(bg.match(new RegExp('\\b'+NM+', '+NM+',? and '+NM+'\\b'))||bg.match(new RegExp('\\b'+NM+' and '+NM+'\\b'))||[]).slice(1).filter(Boolean).filter(n=>isName(n.split(' ')[0]));
+   const cnt=nm.length||wn((bg.match(/\b(two|three|four|five|\d+) (?:friends|founders|co-founders|cofounders|partners)/i)||[,2])[1]);const names2=nm.length?nm:Array.from({length:cnt},(_,i)=>'Founder '+(i+1));
+   const fs=bg.match(new RegExp(NUM+'\\s*(?:founder |founders\' |common )shares','i'));S._eq={names:names2.map(fullName),F:fs?ctNum(fs[1],fs[2]):0}}
+ }
+ // ---- pool %
+ if(!S.pool){const c=[];for(const x of bg.matchAll(/(\d+(?:\.\d+)?)\s*%([^.%]{0,70}?)(?:option pool|esop|option plan|stock option)/gi))c.push([x[2].length,+x[1]]);for(const x of bg.matchAll(/(?:option pool|esop|option plan)([^.%\d]{0,30})(\d+(?:\.\d+)?)\s*%/gi))c.push([x[1].length,+x[2]]);
+  if(c.length)S.pool=c.sort((a,b)=>a[0]-b[0])[0][1]}
+ {const fsum=S.founders.reduce((a,f)=>a+f.p,0);if((/(?:no|not create an?|without an?|do not have an?) (?:employee )?(?:stock )?option pool/i.test(bg)||fsum>=99.99)&&!poolSh){S.pool=0}}
+ if(S._eq){const e=S._eq;const N0=Nexplicit||0;let each;if(e.F&&N0){each=e.F/e.names.length/N0*100;if(!S.pool)S.pool=+(100-e.F/N0*100).toFixed(6)}else each=(100-(S.pool||0))/e.names.length;for(const n of e.names)S.founders.push({n,p:+each.toFixed(6)});delete S._eq}
+ if(!S.N)S.N=Nexplicit||(m=txt.match(new RegExp(NUM+'\\s*(?:total |common |founder )?shares','i')))&&ctNum(m[1],m[2])||0;
+ if(S.N)msgs.push(`Total initial shares: ${sh(S.N)}`);else msgs.push('Total initial shares: not found – enter it.');
+ if(S.founders.length)msgs.push('Founders: '+S.founders.map(f=>`${f.n} ${+f.p.toFixed(2)}%`).join(', '));else{S.founders=[{n:'Founder 1',p:50},{n:'Founder 2',p:40}];msgs.push('Founders: not found – edit the rows.')}
+ if(!S.pool){S.pool=Math.max(0,+(100-S.founders.reduce((a,f)=>a+f.p,0)).toFixed(6));msgs.push(`Option pool: ${+S.pool.toFixed(2)}% (= 100% − founders)`)}else msgs.push(`Option pool: ${+S.pool.toFixed(2)}%`);
+ // ---- events in order
  const ev=[];
  for(const o of sp){const s=o.s;
-  // grants
-  const g=s.match(/each[^.]*?([\d.,]+)\s*(k|thousand|m|million)?\s*(?:shares|options|stock options)/i);
-  if(g&&!/SAFE|valuation|term sheet/i.test(s)){const nw=s.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b(?= (?:more |new |additional |initial |early |key )?[a-z]+)/i);
-   const k=nw?(WORDNUM[nw[1].toLowerCase()]||+nw[1]):1;const what=(s.match(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) ((?:more |new |additional )?[a-z]+)/i)||[,'employees'])[1];
-   ev.push({at:o.at,e:{t:'grant',col:false,label:'After new grants',n:`${k} ${what}`.replace(/^./,c=>c.toUpperCase()),k,s:ctNum(g[1],g[2])}})}
+  // grants: "each … 100,000 options", "grant her 240,000 options", "were each granted 100,000 options"
+  const g=s.match(/each[^.]*?([\d.,]+)\s*(k|thousand|m|million)?\s*(?:shares|options|stock options)/i)||s.match(/\b(?:grants?|granted|gives?|gave|offers?|offered|promis\w*|gets|receives?|received|is given|getting)\b[^.$]{0,40}?([\d.,]+)\s*(k|thousand|m|million)?\s*(?:shares|options|stock options)/i);
+  if(g&&!/SAFE|valuation|term sheet|invest/i.test(s)&&!/reserved|reserves|option pool of|founders?\b[^.]*each|each (hold|own|took)/i.test(s)&&/option|employee|hire|engineer|grant|designer|staff|team member|CTO|CFO|VP/i.test(s)){
+   let k=1;const each=/each/i.test(s);if(each){const nw=s.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b(?= (?:more |new |additional |initial |early |key |senior |junior )?[a-z]+)/i);k=nw?wn(nw[1]):1}
+   const what=each?((s.match(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) ((?:more |new |additional |early |initial )?[a-z]+)/i)||[,'employees'])[1]):((s.match(/\b(?:a|an|the|their|first) ((?:new |first )?(?:CTO|CFO|COO|VP|engineer|employee|designer|hire|head of [a-z]+|[A-Z]{2,4}))\b/)||[,'Employee'])[1]);
+   ev.push({at:o.at,e:{t:'grant',col:false,label:'After new grants',n:`${each?k+' ':''}${what}`.replace(/^./,c=>c.toUpperCase()),k,s:ctNum(g[1],g[2])}})}
   // SAFE / note
-  if(/\bSAFE\b|convertible note/i.test(s)){const a=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U,'i'));
-   const c=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money)?\\s*(?:valuation )?cap','i'))||s.match(new RegExp('cap(?: of)?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money)?','i'));
-   const d=s.match(/(\d+(?:\.\d+)?)\s*%\s*discount/i),r=s.match(/(\d+(?:\.\d+)?)\s*%\s*(?:annual )?interest/i);
-   if(a){const isN=/convertible note/i.test(s);const e={t:'safe',col:true,label:isN?'Post-note':'Post-SAFE (as-converted at cap)',n:isN?'Convertible note':'SAFE',a:ctNum(a[1],a[2]),cap:c?ctNum(c[1],c[2]):0,ct:c?(/post/i.test(c[3]||'')?'Post':'Pre'):'None',d:d?+d[1]:0,r:r?+r[1]:0,y:0};
-    if(c&&!c[3])msgs.push('SAFE cap type not stated – assumed pre-money (course convention: cap ÷ pre-SAFE shares). Check it.');ev.push({at:o.at,e})}}
+  if(/\bSAFEs?\b|convertible note|\bnote\b/i.test(s)&&/\$/.test(s)&&!/\bat an? \$[\d.,]+\s*\w*\s*(pre|post)-money valuation\b(?! cap)/i.test(s.replace(/valuation cap/gi,'CAPX'))){const a=s.match(new RegExp('\\$\\s*'+NUM,'i'));
+   const c=s.match(new RegExp('\\$\\s*'+NUM+'\\s*(pre-money|post-money|pre money|post money)?\\s*(?:valuation )?cap','i'))||s.match(new RegExp('(pre-money |post-money )?(?:valuation )?cap(?: of)?\\s*\\$\\s*'+NUM,'i'));
+   const c2=s.match(new RegExp('capped at\\s*\\$\\s*'+NUM+'\\s*(pre-money|post-money)?','i'));let cap=0,ct='None',ctype='';if(!c&&c2){cap=ctNum(c2[1],c2[2]);ctype=c2[3]||(s.match(/(pre|post)-money (?:SAFE|note)/i)||[,''])[1];ct=/post/i.test(ctype)?'Post':'Pre'}if(c){if(/^\$/.test(c[0])){cap=ctNum(c[1],c[2]);ctype=c[3]||''}else{cap=ctNum(c[2],c[3]);ctype=c[1]||''}ct=/post/i.test(ctype)?'Post':'Pre';if(!ctype){ctype=(s.match(/(pre|post)-money (?:SAFE|note)/i)||[,''])[1];ct=/post/i.test(ctype)?'Post':'Pre'}if(!ctype)msgs.push('Cap type not stated – assumed pre-money (course convention: cap ÷ pre-SAFE shares). Check it.')}
+   if(/uncapped|no cap|without a cap/i.test(s)){cap=0;ct='None'}
+   const d=s.match(/(\d+(?:\.\d+)?)\s*%\s*discount/i)||((x=>x?[0,100-+x[1]]:null)(s.match(/(?:at|for)\s*(\d+(?:\.\d+)?)\s*%\s*of the (?:next |series [a-z] |priced )?(?:round'?s? |round |investors'? )?(?:share )?price/i))),r=s.match(/(\d+(?:\.\d+)?)\s*%\s*(?:annual |simple |yearly )?interest/i);
+   if(a){const isN=/note/i.test(s)&&!/SAFE/.test(s);const e={t:'safe',col:true,label:isN?'Post-note':'Post-SAFE (as-converted at cap)',n:isN?'Convertible note':'SAFE',a:ctNum(a[1],a[2]),cap,ct,d:d?+d[1]:0,r:r?+r[1]:0,y:0};ev.push({at:o.at,e})}}
   // priced round
-  const pr=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\bat an?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i'));
-  if(pr&&!/\bSAFE\b|cap\b/i.test(s)){const who=(s.match(/\b([A-Z][A-Za-z0-9&]+(?: [A-Z][A-Za-z0-9&]+)*) (?:offers|invests|proposes|leads|wants to invest|is offering)/)||[,'Investor'])[1];
-   const rnd=(s.match(/\b(pre-seed|seed|Series [A-F])\b/i)||[,''])[1];
-   ev.push({at:o.at,e:{t:'round',col:true,label:'Post-'+(rnd?rnd.replace(/^./,c=>c.toUpperCase()):'Round'),n:`${who} (Preferred)`,I:ctNum(pr[1],pr[2]),vt:/post/i.test(pr[5])?'Post':'Pre',val:ctNum(pr[3],pr[4]),pm:'none',p:10}})}
+  const sx=s.replace(/valuation cap/gi,'CAPX');
+  let pr=sx.match(new RegExp('\\$\\s*'+NUM+'[^.$]*?\\bat an?\\s*\\$\\s*'+NUM+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i')),I=0,val=0,vt='';
+  if(pr){I=ctNum(pr[1],pr[2]);val=ctNum(pr[3],pr[4]);vt=/post/i.test(pr[5])?'Post':'Pre'}
+  else if((pr=sx.match(new RegExp('\\$\\s*'+NUM+'[^.$]*?\\b(?:values?|valuing|valued)\\b[^.$]{0,30}?\\bat (?:an? )?\\$\\s*'+NUM+'\\s*(pre-money|post-money|pre|post)','i')))){I=ctNum(pr[1],pr[2]);val=ctNum(pr[3],pr[4]);vt=/post/i.test(pr[5])?'Post':'Pre'}
+  else if((pr=sx.match(new RegExp('\\$\\s*'+NUM+'[^.$]*?\\bat an?\\s*(pre-money|post-money|pre|post)[- ]?(?:money )?valuation (?:of )?\\$\\s*'+NUM,'i')))){I=ctNum(pr[1],pr[2]);vt=/post/i.test(pr[3])?'Post':'Pre';val=ctNum(pr[4],pr[5])}
+  else if((pr=sx.match(new RegExp('\\$\\s*'+NUM+'\\s*(?:investment|raise|round|check|cheque)?\\s*[,;]\\s*(?:an? |at an? )?\\$\\s*'+NUM+'\\s*(pre-money|post-money|pre|post)','i')))){I=ctNum(pr[1],pr[2]);val=ctNum(pr[3],pr[4]);vt=/post/i.test(pr[5])?'Post':'Pre'}
+  else if((pr=sx.match(new RegExp('\\$\\s*'+NUM+'\\s*(?:investment )?(?:for|in exchange for|to buy|buying)\\s*(?:an? )?(\\d+(?:\\.\\d+)?)\\s*%','i')))){I=ctNum(pr[1],pr[2]);val=+pr[3];vt='Pct'}
+  if(I&&!/\bSAFE\b|CAPX|\bcap\b|convertible note/i.test(sx)){const who=(s.match(/\b([A-Z][A-Za-z0-9&]+(?: [A-Z][A-Za-z0-9&]+)*) (?:offers|invests?|proposes|leads|wants to invest|is offering|will invest|agrees to invest)/)||[,'Investor'])[1];
+   const sec=secHead(secOf(o.at));const rnd=(s.match(/\b(pre-seed|seed|Series [A-F])\b/i)||sec.match(/\b(pre-seed|seed|Series [A-F])\b/i)||[,''])[1];
+   ev.push({at:o.at,e:{t:'round',col:true,label:'Post-'+(rnd?rnd.replace(/^./,c=>c.toUpperCase()):'Round'),n:`${who==='Investor'?'Investor':who} (Preferred)`,I,vt,val,pm:'none',p:10,_sec:secOf(o.at)}})}
+  // pool refresh in this sentence
+  const rf=s.match(/(?:option pool|unallocated|unissued|pool)[^.]*?(?:to be|equal(?:s| to)?|be|to|of|at|refreshed to|expanded to|increased to)\s*(\d+(?:\.\d+)?)\s*%\s*(?:of the post|after|post|of the company after|of the fully diluted)/i)||s.match(/(\d+(?:\.\d+)?)\s*%\s*post-money (?:unallocated |unissued )?(?:option )?pool/i);
+  if(rf)ev.push({at:o.at,e:{t:'_refresh',p:+rf[1],sec:secOf(o.at)}})
  }
  ev.sort((a,b)=>a.at-b.at);
- const firstFin=ev.findIndex(x=>x.e.t!=='grant');
- for(let i=0;i<ev.length;i++){const e=ev[i].e;if(e.t==='grant'&&(firstFin<0||i<firstFin))S.grants.push({n:e.n,k:e.k,s:e.s});else S.events.push(e)}
- // section labels: if the round follows a SAFE called pre-seed, name it from the section heading
- const secs=[...txt.matchAll(/Section \d+:\s*The ([A-Za-z -]+?)(?=[.:]|\s+[A-Z][a-z]|\s*$)/g)].map(x=>x[1].trim());
- const r0=S.events.find(e=>e.t==='round');{const yy=txt.match(/\b(one|two|three|four|five|half a|\d+(?:\.\d+)?) (years?|months?) after the (?:note|SAFE)/i)||txt.match(/(?:outstanding|accru\w*)[^.]*?\b(one|two|three|\d+(?:\.\d+)?) (years?|months?)/i);const nt=S.events.find(e=>e.t==='safe'&&e.r>0);if(yy&&nt){let n=yy[1].toLowerCase()==='half a'?0.5:(WORDNUM[yy[1].toLowerCase()]||+yy[1]);if(/month/i.test(yy[2]))n/=12;nt.y=n;msgs.push(`Note outstanding ${n} year(s) at conversion → interest added.`)}else if(nt)msgs.push('Note interest found but not how long it is outstanding – enter Years outstanding.')}if(r0&&secs.length>1&&/Post-Round/.test(r0.label))r0.label='Post-'+secs[1].replace(/ - .*/,'');
- const pref=txt.match(/option pool[^.]*?(?:equal|be|to|of)\s*(\d+(?:\.\d+)?)\s*%\s*(?:after|post|of the post)/i);
- if(pref&&r0){r0.p=+pref[1];msgs.push(`Pool refresh found (${pref[1]}% unissued after the round). It is NOT applied yet – set the round's "Pool top-up" to "Unissued pool = p% of post" for the revised deal.`)}
+ // attach refreshes to the round in the same section (or the latest one before)
+ for(const x of ev.filter(x=>x.e.t==='_refresh')){const rs=ev.filter(y=>y.e.t==='round'&&y.at<=x.at+400);const tgt=rs.filter(y=>y.e._sec===x.e.sec).pop()||rs.filter(y=>y.at<=x.at).pop()||ev.find(y=>y.e.t==='round');
+  if(!tgt)continue;const revis=/revis/i.test(secHead(x.e.sec));tgt.e.p=x.e.p;
+  if(revis&&tgt.e._sec!==x.e.sec)msgs.push(`Pool refresh in a revision (${x.e.p}% unissued after the round). NOT applied – set the round's "Pool top-up" to "Unissued pool = p% of post" for the revised deal.`);
+  else{tgt.e.pm='unissued';msgs.push(`Pool refresh applied: unissued pool = ${x.e.p}% of post-money in ${tgt.e.n}.`)}}
+ let evs=ev.filter(x=>x.e.t!=='_refresh');
+ {const seen={};evs=evs.filter(x=>{if(x.e.t!=='round')return true;const k=x.e._sec;if(k&&seen[k]){msgs.push(`Another offer in the same section was NOT added (${x.e.n}: ${money(x.e.I)} ${x.e.vt==='Pct'?'for '+x.e.val+'%':'at '+money(x.e.val)+' '+x.e.vt+'-money'}) – it looks like an alternative. Edit the round to switch.`);return false}seen[k]=1;return true})}
+ const firstFin=evs.findIndex(x=>x.e.t!=='grant');
+ for(let i=0;i<evs.length;i++){const e=evs[i].e;delete e._sec;if(e.t==='grant'&&(firstFin<0||i<firstFin))S.grants.push({n:e.n,k:e.k,s:e.s});else S.events.push(e)}
+ // note term → interest years
+ {const nt=S.events.find(e=>e.t==='safe'&&e.r>0);const yy=txt.match(/\b(one|two|three|four|five|half a|\d+(?:\.\d+)?) (years?|months?) (?:after the (?:note|safe|loan)|later|after (?:it was|being) (?:signed|issued))/i)||txt.match(/(?:converts?|converted|conversion)[^.]{0,40}?(?:after|in) (one|two|three|\d+(?:\.\d+)?) (years?|months?)/i)||txt.match(/(?:outstanding|accru\w*|matur\w*)[^.]*?\b(one|two|three|\d+(?:\.\d+)?) (years?|months?)/i);
+  if(nt&&yy){let n=yy[1].toLowerCase()==='half a'?0.5:wn(yy[1]);if(/month/i.test(yy[2]))n/=12;nt.y=+n.toFixed(6);msgs.push(`Note outstanding ${+n.toFixed(2)} year(s) at conversion → interest added.`)}else if(nt)msgs.push('Note interest found but not how long it is outstanding – enter Years outstanding.')}
  if(S.grants.length)msgs.push('Initial grants: '+S.grants.map(g=>`${g.k} × ${sh(g.s)}`).join(', '));
- for(const e of S.events)msgs.push(e.t==='safe'?`${e.n}: ${money(e.a)}, cap ${e.cap?money(e.cap)+' ('+e.ct+'-money)':'none'}${e.d?', '+e.d+'% discount':''}`:e.t==='grant'?`Later grants: ${e.k} × ${sh(e.s)}`:`Round: ${e.n} ${money(e.I)} at ${money(e.val)} ${e.vt}-money`);
+ for(const e of S.events)msgs.push(e.t==='safe'?`${e.n}: ${money(e.a)}, cap ${e.cap?money(e.cap)+' ('+e.ct+'-money)':'none'}${e.d?', '+e.d+'% discount':''}${e.r?', '+e.r+'% interest':''}`:e.t==='grant'?`Later grants: ${e.k} × ${sh(e.s)}`:`Round: ${e.n} ${money(e.I)} ${e.vt==='Pct'?'for '+e.val+'%':'at '+money(e.val)+' '+e.vt+'-money'}`);
  if(!S.events.length)msgs.push('No SAFE or priced round found – add them with the buttons.');
  S.first=S.events.length&&S.events[0].t==='safe'?'Pre-SAFE':'Founding';
  return{S,msgs}}
@@ -831,6 +891,7 @@ function ctGrid(cols,detail){const keep=r=>!(r.k==='det'&&!detail);const rows0=c
  for(const [lab,k] of [['Price per share','price'],['Pre-money valuation','pre'],['Post-money valuation','post']]){const line=[{v:lab}];cols.forEach(c=>line.push({v:''},{v:c[k]!=null?+c[k].toFixed(6):''},{v:''}));G.push(line)}
  return G}
 
+window.__ct={ctParse,ctRun};
 loadUserFiles();
 nav();render();
 }

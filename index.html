@@ -59,7 +59,7 @@ ul,ol{margin:4px 0;padding-left:22px}li{margin:3px 0}
 .qa{border-bottom:1px solid var(--line);padding:12px 0}
 .qa b{display:block;font-weight:600}
 .v{font-weight:700;color:var(--ink)}
-#chart{width:100%;height:340px;display:block}#chart text{font-size:12px;fill:var(--mute)}
+#chart{width:100%;height:400px;display:block;border:1px solid var(--line);border-radius:2px;background:#fff}
 .chk{display:flex;align-items:flex-start;gap:8px;margin:6px 0}.chk input{width:18px;height:18px;flex:none;margin-top:2px;accent-color:var(--acc)}
 mark{background:#fff475;color:inherit;padding:0 1px}
 .empty{color:var(--mute);border:1px dashed var(--line);border-radius:2px;padding:24px;text-align:center}
@@ -515,25 +515,28 @@ function bps(d,q){const I=n0(d.inv),s=n0(d.own)/100,LP=n0(d.mult||1)*I,o=[];if(!
  else o.push([LP,`Above ${fM(LP)}: preference + ${pct(s)} of the remainder (slope ${s.toFixed(3)}) in any sale – the double dip.`]);return o}
 function cross(a,b,q,max){const r=[];let pv=null;for(let k=1;k<=4000;k++){const V=max*4*k/4000,d=vcPay(a,V,q)-vcPay(b,V,q),sg=Math.abs(d)<1e-9?0:Math.sign(d);if(pv&&sg&&pv.sg&&sg!==pv.sg){let lo=pv.V,hi=V;for(let j=0;j<60;j++){const mm=(lo+hi)/2;Math.sign(vcPay(a,mm,q)-vcPay(b,mm,q))===pv.sg?lo=mm:hi=mm}r.push((lo+hi)/2)}if(sg)pv={V,sg}}return r}
 /* ---- payoff: read deals from question text ---- */
-function payParse(q){const txt=q.replace(/\s+/g,' '),msgs=[],out=[];const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"(])/);
+function payParse(q){const txt=q.replace(/\s+/g,' ').replace(/\b(?:one[- ]third)\b/gi,'33.3333%').replace(/\b(?:two[- ]thirds)\b/gi,'66.6667%').replace(/\b(?:a|one)[- ](?:quarter|fourth)\b/gi,'25%').replace(/\b(?:one[- ]fifth)\b/gi,'20%').replace(/\b(?:a|one)[- ]half\b/gi,'50%'),msgs=[],out=[];const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"(])/);
  const U='(million|mil|mm|m|k|thousand|billion|b)?\\b';const toM=(x,u)=>ctNum(x,u||'')/1e6*(u?1:1);
  const asM=(x,u)=>{const v=ctNum(x,u||'');return u?v/1e6:(v>1000?v/1e6:v)};
- const terms=s=>{const o={};const m=s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:non-participating |participating |senior )?(?:liquidation )?preference/i)||s.match(/liquidation preference[^.]*?(\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:liq|pref)/i);if(m)o.mult=+m[1];
-  if(/non-?participating|straight preferred|convertible preferred(?! .*participat)/i.test(s))o.part=false;else if(/participating/i.test(s))o.part=true;
-  const c=s.match(/(?:capped at|cap of|with a cap at)\s*(\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:participation )?cap/i);if(c&&o.part!==false){o.cap=+c[1];o.part=true}return o};
+ const terms=s=>{const o={};const m=s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:(?:non-?participating|participating|senior|junior|convertible|straight|cumulative)\s+)*(?:liquidation )?(?:prefer\w*|pref)\b/i)||s.match(/liquidation preference[^.]*?(\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/preference[^.]{0,25}?(?:to|of|at) (\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:liq|pref)/i);if(m)o.mult=+m[1];
+  if(/non-?participating|does(?: not|n't) participate|not participat|no participation|without participation|drops? (?:the )?participation|giv\w* up (?:the )?participation|straight (?:convertible )?preferred|convertible preferred(?! .*participat)/i.test(s))o.part=false;else if(/participat(?:ing|ion|es|e\b)/i.test(s))o.part=true;
+  const c=s.match(/(?:capped at|cap of|with a cap at|up to|until|maximum (?:total )?(?:return )?of)[^.]{0,30}?(\d+(?:\.\d+)?)\s*(?:[x×]|times)/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:participation )?cap/i);if(c&&o.part!==false){o.cap=+c[1];o.part=true}return o};
  sents.forEach((s,i)=>{const nxt=sents[i+1]||'';
   let d=null;const a=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\bat an?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i'));
-  const b=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(?:for|in exchange for|to buy|buys?)\\s*(?:an? )?(\\d+(?:\\.\\d+)?)\\s*%','i'));
+  let b=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$%]{0,40}?(?:for|in exchange for|to buy|buys?)\\s*(?:an? )?(\\d+(?:\\.\\d+)?)\\s*%','i'));if(!b){const b2=s.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*%[^.$]{0,40}?\\bfor (?:an? )?\\$\\s*([\\d.,]+)\\s*'+U,'i'));if(b2)b=[b2[0],b2[2],b2[3],b2[1]]}
   if(a&&!/\bSAFE\b|valuation cap/i.test(s)){const I=asM(a[1],a[2]),v=asM(a[3],a[4]),post=/post/i.test(a[5])?v:v+I;d={inv:I,own:+(I/post*100).toFixed(4)}}
   else if(b){d={inv:asM(b[1],b[2]),own:+b[3]}}
+  else{const sh2=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(?:investment|raise|round|check|cheque)?\\s*[,;]\\s*(?:an? |at an? )?\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre|post)','i'));if(sh2){const I=asM(sh2[1],sh2[2]),val=asM(sh2[3],sh2[4]),post=/post/i.test(sh2[5])?val:val+I;d={inv:I,own:+(I/post*100).toFixed(4)}}}
+  if(!d){const v=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\b(?:values?|valuing|valued)\\b[^.$]{0,40}?\\bat (?:an? )?\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre|post)?','i'));if(v){const I=asM(v[1],v[2]),val=asM(v[3],v[4]),post=/pre/i.test(v[5]||'')?val+I:val;d={inv:I,own:+(I/post*100).toFixed(4)}}}
   if(d){const t=terms(s);const t2=Object.keys(t).length?{}:terms(nxt);Object.assign(d,{mult:1,part:false,cap:0},t2,t);
    const who=(s.match(/\b([A-Z][A-Za-z0-9&]+(?: [A-Z][A-Za-z0-9&]+)*) (?:offers|invests|proposes|leads|is offering|would invest)/)||s.match(/\b(Term sheet [A-Z0-9]+|Offer [A-Z0-9]+|Option [A-Z0-9]+)\b/i)||[,''])[1];
    d.name=(who||('Deal '+'AB'[out.length]))+` – ${d.mult}x ${d.part?(d.cap?`participating (cap ${d.cap}x)`:'participating'):'convertible'}`;d.founder=0;out.push(d);return}
   // a revision that only changes the terms of the deal already found
-  if(out.length&&/preference|participat/i.test(s)&&!/\$\s*[\d.]+\s*(?:m|million)?[^.$]*?\bat an?\s*\$/i.test(s)){const t=terms(s);
-   if(Object.keys(t).length&&(t.mult!==undefined&&t.mult!==out[0].mult||t.part!==undefined&&t.part!==out[0].part||t.cap)){const base=out[0];const r=Object.assign({},base,{mult:base.mult,part:base.part,cap:base.cap},t);
+  if(out.length&&/preference|participat/i.test(s)&&(/revis|instead|lower|reduc|drop|chang|agree|push|replac|exchange|alternativ|increas|rais|counter|negotiat|if (?:the )?\w+ makes|more typical/i.test(s)||/revis/i.test((txt.slice(0,txt.indexOf(s)).match(/Section[^.]{0,60}$/)||[''])[0]))&&!/\$\s*[\d.]+\s*(?:m|million)?[^.$]*?\bat an?\s*\$/i.test(s)){const t=terms(s);
+   if(Object.keys(t).length&&(t.mult!==undefined&&t.mult!==out[0].mult||t.part!==undefined&&t.part!==out[0].part||t.cap)){const base=out[0];const r=Object.assign({},base,{mult:base.mult,part:base.part,cap:base.cap},t);{const nv=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre|post)','i'));if(nv){const val=asM(nv[1],nv[2]),post=/post/i.test(nv[3])?val:val+base.inv;r.own=+(base.inv/post*100).toFixed(4)}}
     const sameOwn=/option pool|refresh|same/i.test(s)||true;r.name=`Revised – ${r.mult}x ${r.part?(r.cap?`participating (cap ${r.cap}x)`:'participating'):'convertible'}`;if(out.length<2)out.push(r);else out[1]=r}}
  });
+ {const fo=txt.match(/founders?(?: (?:together|combined|jointly))? (?:will )?(?:own|hold|keep|have|retain)s?[^.%]{0,30}?(\d+(?:\.\d+)?)\s*%/i);if(fo)for(const d of out)d.founder=+fo[1]}
  if(!out.length)msgs.push('No deal found. Use wording like "$3M at a $16M post-money valuation with a 2x liquidation preference", or type the fields.');
  for(const d of out)msgs.push(`${d.name}: invests ${fM(d.inv)}, owns ${d.own.toFixed(2)}% as-converted, ${d.mult}x preference${d.part?', participating'+(d.cap?` capped at ${d.cap}x`:''):', non-participating'}.`);
  if(out.length===2&&/pool|refresh/i.test(txt))msgs.push('The revision keeps the investor at the same % (a pool refresh changes shares, not the investor %). If the % changes, edit Deal B or use "Import from Cap table".');
@@ -579,7 +582,7 @@ function Payoff(m){const p=el('div','panel');p.append(el('h2',null,'Payoff diagr
    say([`Deal ${'AB'[j]} ← ${c.label}: ${pr.n} invests ${fM(pr.d/1e6)} for ${pct(pr.s/c.tot)}; founders together own ${pct(fo/c.tot)}. Set the preference and participation yourself.`])};
   ia.onclick=()=>imp(0);ib.onclick=()=>imp(1)}
  const dg=el('div');dg.style.display='grid';dg.style.gridTemplateColumns='repeat(auto-fit,minmax(280px,1fr))';dg.style.gap='14px';
- deals.forEach((d,i)=>{const c=el('div','card');const h=el('h3',null,i?'Deal B (optional)':'Deal A');h.style.color=COL[i];c.append(h);const f=el('div','f');
+ deals.forEach((d,i)=>{const c=el('div','card');const h=el('h3',null,i?'Deal B (optional)':'Deal A');c.append(h);const f=el('div','f');
   for(const [k,l,t] of [['name','Name','text'],['inv','Investment ($M)'],['own','Investor % as-converted'],['mult','Pref multiple (x)'],['cap','Participation cap (x, 0 = none)'],['founder','Founders % as-converted (optional)']]){const w=el('div');const lb=el('label',null,l);const inp=el('input');inp.id=`p${i}${k}`;lb.htmlFor=inp.id;inp.value=d[k]??'';if(t!=='text')inp.inputMode='decimal';inp.oninput=()=>{d[k]=t==='text'?inp.value:parseFloat(inp.value);sv()};w.append(lb,inp);f.append(w)}
   c.append(f);const mk=(txt,get,set)=>{const l=el('label','chk');const cb=el('input');cb.type='checkbox';cb.checked=get();cb.onchange=()=>{set(cb.checked);sv()};l.append(cb,el('span',null,txt));l.style.color='var(--ink)';return l};
   c.append(mk('Participating',()=>!!d.part,v=>d.part=v));if(i)c.append(mk('Show deal B',()=>!d.off,v=>d.off=!v));dg.append(c)});
@@ -597,23 +600,27 @@ function Payoff(m){const p=el('div','panel');p.append(el('h2',null,'Payoff diagr
  x3.onclick=()=>{const csv=grid().map(r=>r.map(x=>{const s=String(x.f??x.v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='payoff_diagram.csv';a.click()};
  function sv(){store.set('deals',deals);draw()}
  for(const i of [mx,ex])i.oninput=()=>{store.set('xmax',mx.value);store.set('exits',ex.value);draw()};qc.onchange=()=>{store.set('qpo',qc.checked);draw()};
- function draw(){const W=svg.clientWidth||700,H=340,mg={l:58,r:16,t:16,b:40},q=qc.checked,max=Math.max(1,parseFloat(mx.value)||80),act=deals.filter((d,i)=>!(i&&d.off)),K=120,xs=[...Array(K+1)].map((_,k)=>max*k/K);
-  let ym=0;const S=act.map(d=>{const ys=xs.map(V=>vcPay(d,V,q)),fs=n0(d.founder)?xs.map(V=>fPay(d,V,q)):null;ym=Math.max(ym,...ys,...(fs||[0]));return{d,i:deals.indexOf(d),ys,fs}});ym=ym*1.08||1;
-  const X=v=>mg.l+(W-mg.l-mg.r)*v/max,Y=v=>H-mg.b-(H-mg.t-mg.b)*v/ym,es=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),tk=n=>{const r=n/5,pp=10**Math.floor(Math.log10(r)),f=r/pp;return(f<1.5?1:f<3?2:f<7?5:10)*pp};
-  let g='';for(let v=0;v<=max+1e-9;v+=tk(max))g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${mg.t}" y2="${H-mg.b}" stroke="var(--line)"/><text x="${X(v)}" y="${H-mg.b+18}" text-anchor="middle">${es(fM(v))}</text>`;
-  for(let v=0;v<=ym+1e-9;v+=tk(ym))g+=`<line x1="${mg.l}" x2="${W-mg.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${mg.l-6}" y="${Y(v)+4}" text-anchor="end">${es(fM(v))}</text>`;
-  g+=`<text x="${(mg.l+W)/2}" y="${H-4}" text-anchor="middle">Exit value</text>`;
-  for(const s of S){const c=COL[s.i];g+=`<polyline fill="none" stroke="${c}" stroke-width="3" points="${xs.map((x,k)=>X(x)+','+Y(s.ys[k])).join(' ')}"/>`;if(s.fs)g+=`<polyline fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="6 5" points="${xs.map((x,k)=>X(x)+','+Y(s.fs[k])).join(' ')}"/>`;
-   for(const [b] of bps(s.d,q))if(b>0&&b<=max){const y=vcPay(s.d,b,q);g+=`<circle cx="${X(b)}" cy="${Y(y)}" r="5" fill="${c}"/><text x="${X(b)+7}" y="${Y(y)-8}" style="fill:${c};font-weight:700">${es(fM(b))}</text>`}
-}
-  const cr=S.length===2?cross(S[0].d,S[1].d,q,max):[];for(const v of cr)if(v<=max)g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${mg.t}" y2="${H-mg.b}" stroke="var(--ink)" stroke-dasharray="3 4"/><text x="${X(v)>W*0.75?X(v)-5:X(v)+5}" y="${mg.t+12}" text-anchor="${X(v)>W*0.75?'end':'start'}" style="fill:var(--ink);font-weight:700">equal at ${es(fM(v))}</text>`;
-  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
-  leg.replaceChildren();const item=(stroke,dash,txt,w)=>{const s=el('span');s.style.cssText='display:inline-flex;align-items:center;gap:6px';const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');sv.setAttribute('width','30');sv.setAttribute('height','10');const ln=document.createElementNS(ns,'line');ln.setAttribute('x1','0');ln.setAttribute('x2','30');ln.setAttribute('y1','5');ln.setAttribute('y2','5');ln.setAttribute('stroke',stroke);ln.setAttribute('stroke-width',w||3);if(dash)ln.setAttribute('stroke-dasharray',dash);sv.append(ln);s.append(sv,document.createTextNode(txt));leg.append(s)};
-  for(const s of S){item(COL[s.i],null,`${s.d.name||'Investor'} – investor's payoff`);if(s.fs)item(COL[s.i],'6 5',`${s.d.name||'Investor'} – founders' payoff`,2)}
-  if(cr.some(v=>v<=max))item(getComputedStyle(document.body).color,'3 4','Exit value where both deals pay the investor the same',1.5);
-  {const s=el('span');s.style.cssText='display:inline-flex;align-items:center;gap:6px';const d=el('span');d.style.cssText='width:10px;height:10px;border-radius:50%;background:var(--mute);display:inline-block';s.append(d,document.createTextNode('Breakpoint (value labelled)'));leg.append(s)}
-  ul.replaceChildren();const lines=['Axes: x = exit value; y = payoff. Solid line = investor\'s payoff; dashed line = founders\' payoff (if founders % is entered).'];
-  for(const s of S){lines.push(`${s.d.name}:`);for(const [,t] of bps(s.d,q)){const li=el('li');const b=el('b',null,s.d.name+': ');b.style.color=COL[s.i];li.append(b,document.createTextNode(t));ul.append(li);lines.push('  '+t)}}
+ function draw(){const W=svg.clientWidth||700,H=400,q=qc.checked,max=Math.max(1,parseFloat(mx.value)||80),act=deals.filter((d,i)=>!(i&&d.off)),K=160,xs=[...Array(K+1)].map((_,k)=>max*k/K);
+  const GS=['#4285F4','#EA4335','#FBBC04','#34A853','#FF6D01','#46BDC6'];
+  let ym=0,ci=0;const S=act.map(d=>{const ys=xs.map(V=>vcPay(d,V,q)),fs=n0(d.founder)?xs.map(V=>fPay(d,V,q)):null;ym=Math.max(ym,...ys,...(fs||[0]));const o={d,i:deals.indexOf(d),ys,fs,c:GS[ci++]};if(fs)o.fc=GS[ci++];return o});
+  const tk=n=>{const r=n/5,pp=10**Math.floor(Math.log10(r)),f=r/pp;return(f<1.5?1:f<3?2:f<7?5:10)*pp};const ys=tk(ym*1.05||1);ym=Math.ceil((ym*1.05||1)/ys)*ys;
+  const series=[];for(const s of S){series.push([s.c,`${s.d.name||'Investor'} – investor`]);if(s.fs)series.push([s.fc,`${s.d.name||'Investor'} – founders`])}
+  // legend rows (Sheets-style, top)
+  const es=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');let lg='',lx=0,ly=0;const rows=[];let cur=[];for(const [c,t] of series){const w=28+t.length*6.6+18;if(lx+w>W-110&&cur.length){rows.push(cur);cur=[];lx=0}cur.push([c,t,lx]);lx+=w}if(cur.length)rows.push(cur);
+  const top=40+rows.length*20,mg={l:64,r:24,t:top,b:52};
+  rows.forEach((r,ri)=>{const rw=r.length?r[r.length-1][2]+28+r[r.length-1][1].length*6.6:0,off=(W-rw)/2;for(const [c,t,x] of r){const y=38+ri*20;lg+=`<line x1="${off+x}" x2="${off+x+20}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/><circle cx="${off+x+10}" cy="${y}" r="3.5" fill="${c}"/><text x="${off+x+26}" y="${y+4}" class="gl">${es(t)}</text>`}});
+  const X=v=>mg.l+(W-mg.l-mg.r)*v/max,Y=v=>H-mg.b-(H-mg.t-mg.b)*v/ym;
+  let g=`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/><text x="16" y="22" class="gt">Payoff diagram</text>`+lg;
+  for(let v=0;v<=ym+1e-9;v+=ys){g+=`<line x1="${mg.l}" x2="${W-mg.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?'#333':'#ccc'}" stroke-width="1"/><text x="${mg.l-8}" y="${Y(v)+4}" text-anchor="end" class="ga">${es('$'+(+v.toFixed(2))+'M')}</text>`}
+  const xt=tk(max);for(let v=0;v<=max+1e-9;v+=xt)g+=`<text x="${X(v)}" y="${H-mg.b+18}" text-anchor="middle" class="ga">${es('$'+(+v.toFixed(2))+'M')}</text>`;
+  g+=`<text x="${(mg.l+W-mg.r)/2}" y="${H-12}" text-anchor="middle" class="gx">Exit value ($M)</text><text transform="translate(16 ${(mg.t+H-mg.b)/2}) rotate(-90)" text-anchor="middle" class="gx">Payoff ($M)</text>`;
+  for(const s of S){g+=`<polyline fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" points="${xs.map((x,k)=>X(x).toFixed(1)+','+Y(s.ys[k]).toFixed(1)).join(' ')}"/>`;if(s.fs)g+=`<polyline fill="none" stroke="${s.fc}" stroke-width="2" stroke-linejoin="round" points="${xs.map((x,k)=>X(x).toFixed(1)+','+Y(s.fs[k]).toFixed(1)).join(' ')}"/>`;
+   for(const [b] of bps(s.d,q))if(b>0&&b<=max){const y=vcPay(s.d,b,q);g+=`<circle cx="${X(b)}" cy="${Y(y)}" r="3.5" fill="${s.c}"/><text x="${X(b)+6}" y="${Y(y)-7}" class="gd">${es('$'+(+b.toFixed(2))+'M')}</text>`}}
+  const cr=S.length===2?cross(S[0].d,S[1].d,q,max):[];
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';svg.innerHTML=`<style>.gt{font:500 16px Roboto,Arial,sans-serif;fill:#202124}.gl{font:12px Roboto,Arial,sans-serif;fill:#222}.ga{font:12px Roboto,Arial,sans-serif;fill:#444}.gx{font:12px Roboto,Arial,sans-serif;fill:#222}.gd{font:11px Roboto,Arial,sans-serif;fill:#444}</style>`+g;
+  leg.replaceChildren();
+  ul.replaceChildren();const lines=['Axes: x = exit value ($M); y = payoff ($M). One line per series: each deal\'s investor payoff, plus the founders\' payoff if founders % is entered. Dots mark breakpoints.'];
+  for(const s of S){lines.push(`${s.d.name}:`);for(const [,t] of bps(s.d,q)){const li=el('li');const b=el('b',null,s.d.name+': ');b.style.color=s.c;li.append(b,document.createTextNode(t));ul.append(li);lines.push('  '+t)}}
   for(const v of cr){const lo=S[0].d,hi=S[1].d,a=vcPay(lo,v/2,q)>vcPay(hi,v/2,q)?lo.name:hi.name;const t=`Equal investor payoff at ${fM(v)}: below it ${a} pays the investor more; above it the other deal does. Founders prefer the opposite.`;ul.append(el('li',null,t));lines.push(t)}
   pre.textContent=lines.join('\n');
   const exs=ex.value.split(/[,;\s]+/).map(parseFloat).filter(v=>Number.isFinite(v)&&v>=0);tbl.replaceChildren();const hr=el('tr');hr.append(el('th',null,'Exit'));for(const s of S){hr.append(el('th',null,s.d.name+' – investor'));if(s.fs)hr.append(el('th',null,'founders'))}tbl.append(hr);
@@ -891,7 +898,7 @@ function ctGrid(cols,detail){const keep=r=>!(r.k==='det'&&!detail);const rows0=c
  for(const [lab,k] of [['Price per share','price'],['Pre-money valuation','pre'],['Post-money valuation','post']]){const line=[{v:lab}];cols.forEach(c=>line.push({v:''},{v:c[k]!=null?+c[k].toFixed(6):''},{v:''}));G.push(line)}
  return G}
 
-window.__ct={ctParse,ctRun};
+window.__ct={ctParse,ctRun,payParse};
 loadUserFiles();
 nav();render();
 }

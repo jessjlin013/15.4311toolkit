@@ -383,7 +383,70 @@ function bps(d,q){const I=n0(d.inv),s=n0(d.own)/100,LP=n0(d.mult||1)*I,o=[];if(!
  else if(n0(d.cap)>0){const ca=n0(d.cap)*I,v1=LP+(ca-LP)/s,cv=ca/s;o.push([v1,`${fM(LP)} to ${fM(v1)}: preference + ${pct(s)} of the rest (slope ${s.toFixed(3)}) until the ${n0(d.cap)}x cap ${fM(ca)}.`],[cv,`${fM(v1)} to ${fM(cv)}: flat at the cap; converts above ${fM(cv)}.`])}
  else o.push([LP,`Above ${fM(LP)}: preference + ${pct(s)} of the remainder (slope ${s.toFixed(3)}) in any sale – the double dip.`]);return o}
 function cross(a,b,q,max){const r=[];let pv=null;for(let k=1;k<=4000;k++){const V=max*4*k/4000,d=vcPay(a,V,q)-vcPay(b,V,q),sg=Math.abs(d)<1e-9?0:Math.sign(d);if(pv&&sg&&pv.sg&&sg!==pv.sg){let lo=pv.V,hi=V;for(let j=0;j<60;j++){const mm=(lo+hi)/2;Math.sign(vcPay(a,mm,q)-vcPay(b,mm,q))===pv.sg?lo=mm:hi=mm}r.push((lo+hi)/2)}if(sg)pv={V,sg}}return r}
+/* ---- payoff: read deals from question text ---- */
+function payParse(q){const txt=q.replace(/\s+/g,' '),msgs=[],out=[];const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"(])/);
+ const U='(million|mil|mm|m|k|thousand|billion|b)?\\b';const toM=(x,u)=>ctNum(x,u||'')/1e6*(u?1:1);
+ const asM=(x,u)=>{const v=ctNum(x,u||'');return u?v/1e6:(v>1000?v/1e6:v)};
+ const terms=s=>{const o={};const m=s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:non-participating |participating |senior )?(?:liquidation )?preference/i)||s.match(/liquidation preference[^.]*?(\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:liq|pref)/i);if(m)o.mult=+m[1];
+  if(/non-?participating|straight preferred|convertible preferred(?! .*participat)/i.test(s))o.part=false;else if(/participating/i.test(s))o.part=true;
+  const c=s.match(/(?:capped at|cap of|with a cap at)\s*(\d+(?:\.\d+)?)\s*[x×]/i)||s.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:participation )?cap/i);if(c&&o.part!==false){o.cap=+c[1];o.part=true}return o};
+ sents.forEach((s,i)=>{const nxt=sents[i+1]||'';
+  let d=null;const a=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\bat an?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i'));
+  const b=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(?:for|in exchange for|to buy|buys?)\\s*(?:an? )?(\\d+(?:\\.\\d+)?)\\s*%','i'));
+  if(a&&!/\bSAFE\b|valuation cap/i.test(s)){const I=asM(a[1],a[2]),v=asM(a[3],a[4]),post=/post/i.test(a[5])?v:v+I;d={inv:I,own:+(I/post*100).toFixed(4)}}
+  else if(b){d={inv:asM(b[1],b[2]),own:+b[3]}}
+  if(d){const t=terms(s);const t2=Object.keys(t).length?{}:terms(nxt);Object.assign(d,{mult:1,part:false,cap:0},t2,t);
+   const who=(s.match(/\b([A-Z][A-Za-z0-9&]+(?: [A-Z][A-Za-z0-9&]+)*) (?:offers|invests|proposes|leads|is offering|would invest)/)||s.match(/\b(Term sheet [A-Z0-9]+|Offer [A-Z0-9]+|Option [A-Z0-9]+)\b/i)||[,''])[1];
+   d.name=(who||('Deal '+'AB'[out.length]))+` – ${d.mult}x ${d.part?(d.cap?`participating (cap ${d.cap}x)`:'participating'):'convertible'}`;d.founder=0;out.push(d);return}
+  // a revision that only changes the terms of the deal already found
+  if(out.length&&/preference|participat/i.test(s)&&!/\$\s*[\d.]+\s*(?:m|million)?[^.$]*?\bat an?\s*\$/i.test(s)){const t=terms(s);
+   if(Object.keys(t).length&&(t.mult!==undefined&&t.mult!==out[0].mult||t.part!==undefined&&t.part!==out[0].part||t.cap)){const base=out[0];const r=Object.assign({},base,{mult:base.mult,part:base.part,cap:base.cap},t);
+    const sameOwn=/option pool|refresh|same/i.test(s)||true;r.name=`Revised – ${r.mult}x ${r.part?(r.cap?`participating (cap ${r.cap}x)`:'participating'):'convertible'}`;if(out.length<2)out.push(r);else out[1]=r}}
+ });
+ if(!out.length)msgs.push('No deal found. Use wording like "$3M at a $16M post-money valuation with a 2x liquidation preference", or type the fields.');
+ for(const d of out)msgs.push(`${d.name}: invests ${fM(d.inv)}, owns ${d.own.toFixed(2)}% as-converted, ${d.mult}x preference${d.part?', participating'+(d.cap?` capped at ${d.cap}x`:''):', non-participating'}.`);
+ if(out.length===2&&/pool|refresh/i.test(txt))msgs.push('The revision keeps the investor at the same % (a pool refresh changes shares, not the investor %). If the % changes, edit Deal B or use "Import from Cap table".');
+ if(out.length)msgs.push('Founders % is left blank – enter it, or press "Import from Cap table", to draw the founders\' line.');
+ return{deals:out.slice(0,2),msgs}}
+
+/* ---- payoff: grid for Excel (inputs + exit column + formula columns) ---- */
+function payGrid(D,q,max,stepN){
+ const cols='BC';const G=[];const put=(r,c,v)=>{(G[r-1]=G[r-1]||[])[c]=v};
+ put(1,0,{v:'Payoff diagram data ($M). Paste at A1, select the table starting at row 13, then Insert > Chart > Scatter with Straight Lines.'});
+ put(3,0,{v:'Input'});D.forEach((d,j)=>put(3,1+j,{v:d.name||('Deal '+'AB'[j])}));
+ const lab=['Investment ($M)','Investor % (as-converted)','Preference multiple (x)','Participating (1 = yes, 0 = no)','Participation cap (x, 0 = none)','Founders % (as-converted, optional)','Liquidation preference ($M)','Qualified IPO (1 = all convert)'];
+ lab.forEach((l,i)=>put(4+i,0,{v:l}));
+ D.forEach((d,j)=>{const c=cols[j];put(4,1+j,{v:n0(d.inv)});put(5,1+j,{v:n0(d.own)/100,f:(n0(d.own)).toFixed(4)+'%'});put(6,1+j,{v:n0(d.mult||1)});put(7,1+j,{v:d.part?1:0});put(8,1+j,{v:n0(d.cap)});put(9,1+j,{v:n0(d.founder)/100,f:n0(d.founder).toFixed(4)+'%'});put(10,1+j,{v:n0(d.inv)*n0(d.mult||1),f:`=${c}4*${c}6`});put(11,1+j,{v:q?1:0})});
+ // exit values: even steps + every breakpoint (so the corners are exact)
+ const xs=new Set();for(let k=0;k<=stepN;k++)xs.add(+(max*k/stepN).toFixed(6));
+ for(const d of D)for(const [b] of bps(d,q))if(b>0&&b<max)xs.add(+b.toFixed(6));
+ if(D.length===2)for(const v of cross(D[0],D[1],q,max))if(v<max)xs.add(+v.toFixed(6));
+ const X=[...xs].sort((a,b)=>a-b);
+ const hdr=[{v:'Exit value ($M)'}];const fcol=[];D.forEach((d,j)=>{hdr.push({v:(d.name||'Deal '+'AB'[j])+' – investor'});fcol.push([j,'inv']);if(n0(d.founder)){hdr.push({v:(d.name||'Deal '+'AB'[j])+' – founders'});fcol.push([j,'f'])}});
+ G[12]=hdr;
+ X.forEach((V,k)=>{const r=14+k,row=[{v:V}];
+  for(const [j,t] of fcol){const c=cols[j],d=D[j],I=`$${c}$4`,s=`$${c}$5`,LP=`$${c}$10`,P=`$${c}$7`,CP=`$${c}$8`,QI=`$${c}$11`,A=`$A${r}`;
+   const part=`MIN(${A},${LP})+${s}*MAX(0,${A}-${LP})`;
+   const inv=`IF(${QI}=1,${s}*${A},IF(${P}=1,IF(${CP}>0,MAX(MIN(${part},${CP}*${I}),${s}*${A}),${part}),MAX(MIN(${A},${LP}),${s}*${A})))`;
+   if(t==='inv')row.push({v:+vcPay(d,V,q).toFixed(6),f:'='+inv});
+   else row.push({v:+fPay(d,V,q).toFixed(6),f:`=(${A}-${inv})*$${c}$9/(1-${s})`})}
+  G[r-1]=row});
+ const end=14+X.length+1;put(end,0,{v:'Breakpoints'});let r=end+1;
+ for(const d of D){for(const [,t] of bps(d,q)){put(r,0,{v:`${d.name}: ${t}`});r++}}
+ if(D.length===2)for(const v of cross(D[0],D[1],q,max)){put(r,0,{v:`Both deals pay the investor the same at ${fM(v)}.`});r++}
+ for(let i=0;i<G.length;i++){G[i]=G[i]||[];for(let c=0;c<G[i].length;c++)G[i][c]=G[i][c]||{v:''}}
+ return G}
+
 function Payoff(m){const p=el('div','panel');p.append(el('h2',null,'Payoff diagram'),el('p','hint','One investor plus common. Amounts in $M. Solid lines are the investor\'s payoff, dashed lines the founders\' payoff (enter founders % to show them). Breakpoints and the crossing point are computed exactly.'));
+ {const ta=el('textarea');ta.rows=4;ta.placeholder='Paste the deal text, e.g. "STUBM offers a term sheet for $3M at a $16M post-money valuation for convertible preferred stock with a 2x liquidation preference… if STUBM makes the liquidation preference the more typical 1x"';ta.value=store.get('payq','');ta.oninput=()=>store.set('payq',ta.value);p.append(ta);
+  const r=el('div','row'),fb=el('button','btn','Fill from question'),ia=el('button','btn g','Import Deal A from Cap table'),ib=el('button','btn g','Import Deal B from Cap table');r.append(fb,ia,ib);p.append(r);const msg=el('div');msg.id='paymsg';p.append(msg);
+  const say=list=>{const bx=$('main').querySelector('#paymsg')||msg;bx.replaceChildren(el('div','k','Read – check each field:'));const u=el('ul');for(const x of list)u.append(el('li',null,x));bx.append(u)};
+  fb.onclick=()=>{const{deals:ds,msgs}=payParse(ta.value);if(ds.length){deals=[ds[0],ds[1]?Object.assign(ds[1],{off:false}):Object.assign({},deals[1]||ds[0],{off:true})];store.set('deals',deals)}render();say(msgs)};
+  const imp=j=>{let res;try{res=ctRun(CT)}catch{say(['The Cap table tab has no valid table yet.']);return}const c=[...res.cols].reverse().find(c=>c.rows.some(x=>x.k==='pref'&&x.s>0));if(!c){say(['The cap table has no priced round yet – add one in the Cap table tab.']);return}
+   const pr=c.rows.filter(x=>x.k==='pref'&&x.s>0).pop(),fo=c.rows.filter(x=>x.k==='f').reduce((a,x)=>a+x.s,0);const d=deals[j]||(deals[j]={name:'',mult:1,part:false,cap:0});
+   Object.assign(d,{inv:+(pr.d/1e6).toFixed(6),own:+(pr.s/c.tot*100).toFixed(4),founder:+(fo/c.tot*100).toFixed(4),off:false});if(!d.name)d.name=pr.n;store.set('deals',deals);render();
+   say([`Deal ${'AB'[j]} ← ${c.label}: ${pr.n} invests ${fM(pr.d/1e6)} for ${pct(pr.s/c.tot)}; founders together own ${pct(fo/c.tot)}. Set the preference and participation yourself.`])};
+  ia.onclick=()=>imp(0);ib.onclick=()=>imp(1)}
  const dg=el('div');dg.style.display='grid';dg.style.gridTemplateColumns='repeat(auto-fit,minmax(280px,1fr))';dg.style.gap='14px';
  deals.forEach((d,i)=>{const c=el('div','card');const h=el('h3',null,i?'Deal B (optional)':'Deal A');h.style.color=COL[i];c.append(h);const f=el('div','f');
   for(const [k,l,t] of [['name','Name','text'],['inv','Investment ($M)'],['own','Investor % as-converted'],['mult','Pref multiple (x)'],['cap','Participation cap (x, 0 = none)'],['founder','Founders % as-converted (optional)']]){const w=el('div');const lb=el('label',null,l);const inp=el('input');inp.id=`p${i}${k}`;lb.htmlFor=inp.id;inp.value=d[k]??'';if(t!=='text')inp.inputMode='decimal';inp.oninput=()=>{d[k]=t==='text'?inp.value:parseFloat(inp.value);sv()};w.append(lb,inp);f.append(w)}
@@ -393,6 +456,14 @@ function Payoff(m){const p=el('div','panel');p.append(el('h2',null,'Payoff diagr
  for(const [l,i] of [['Chart up to ($M)',mx],['Table at exits ($M)',ex]]){const w=el('div');w.append(el('label',null,l),i);f2.append(w)}const w3=el('div');w3.append(ql);f2.append(w3);p.append(f2);m.append(p);
  const P2=el('div','panel');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='chart';const leg=el('div');leg.style.cssText='display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-bottom:8px';const ul=el('ul');const tbl=el('table');const sc=el('div','scroll');sc.append(tbl);const pre=el('pre');P2.append(leg,svg,ul,sc,el('div','k','Labels for your answer'),pre);
  const cb=el('button','btn g','Copy labels');cb.onclick=async()=>{try{await navigator.clipboard.writeText(pre.textContent);cb.textContent='Copied'}catch{cb.textContent='Select to copy'}};const rr=el('div','row');rr.append(cb);P2.append(rr);m.append(P2);
+ const P3=el('div','panel');P3.append(el('h2',null,'Excel data for the chart'),el('p','hint','Copy, paste into cell A1 of a blank sheet, select the table from row 13 down (the exit column plus the payoff columns), then Insert → Chart → Scatter with Straight Lines. Inputs sit in rows 3–11 and every payoff cell is a formula that reads them, so if you change a number in Excel the chart redraws. Breakpoint exits are added as rows so the corners are exact.'));
+ const nf=el('div','f');const nw=el('div');const ni=el('input');ni.inputMode='numeric';ni.value=store.get('xlpts',20);nw.append(el('label',null,'Even steps from 0 to the chart max'),ni);nf.append(nw);P3.append(nf);
+ const xr=el('div','row'),x1=el('button','btn','Copy for Excel (formulas)'),x2=el('button','btn g','Copy values'),x3=el('button','btn g','Download CSV');xr.append(x1,x2,x3);P3.append(xr);m.append(P3);
+ const grid=()=>{store.set('xlpts',ni.value);const act=deals.filter((d,i)=>!(i&&d.off));return payGrid(act,qc.checked,Math.max(1,parseFloat(mx.value)||80),Math.max(2,Math.min(400,parseInt(ni.value)||20)))};
+ const cpy=async(t,b)=>{try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch{b.textContent='Copy blocked – use Download'}};
+ x1.onclick=()=>cpy(grid().map(r=>r.map(x=>x.f??x.v).join('\t')).join('\n'),x1);
+ x2.onclick=()=>cpy(grid().map(r=>r.map(x=>x.v).join('\t')).join('\n'),x2);
+ x3.onclick=()=>{const csv=grid().map(r=>r.map(x=>{const s=String(x.f??x.v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='payoff_diagram.csv';a.click()};
  function sv(){store.set('deals',deals);draw()}
  for(const i of [mx,ex])i.oninput=()=>{store.set('xmax',mx.value);store.set('exits',ex.value);draw()};qc.onchange=()=>{store.set('qpo',qc.checked);draw()};
  function draw(){const W=svg.clientWidth||700,H=340,mg={l:58,r:16,t:16,b:40},q=qc.checked,max=Math.max(1,parseFloat(mx.value)||80),act=deals.filter((d,i)=>!(i&&d.off)),K=120,xs=[...Array(K+1)].map((_,k)=>max*k/K);

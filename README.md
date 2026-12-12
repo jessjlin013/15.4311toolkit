@@ -15,7 +15,7 @@ A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in 
 - **Break down a question:** paste a question and the closest answer-bank matches appear first. Next, a keyword **Research** panel shows highlighted excerpts from the study notes and formula sheet (plus any course PDFs you add – kept only in your browser), live excerpts from Wikipedia, and one-click Google searches of trusted sites. Then the course topics, steps, ambiguities and traps.
 - **Self-check:** a checklist of common mistakes by topic.
 - **Answer bank:** 218 questions with reasoned answers: every question from the four practice exams (2023, practice final, 2024, 2025), 72 written from the class lectures in the same style (Coupa, unit economics, Strava, multi-stage, Fast Ion, terms, non-priced, BionX, founder issues, ETA), plus predicted questions. Searchable and filterable by exam or lecture. The study-guide excerpts used by the search panel also include notes from each lecture.
-- **Payoff diagram:** convertible vs participating (capped) preferred, with breakpoints and the crossover exit value.
+- **Payoff diagram:** convertible vs participating (capped) preferred, with breakpoints and the crossover exit value. Paste the deal text and press "Fill from question" (it also picks up a revised preference), or import the investor and founders % from the Cap table tab. "Copy for Excel" gives an inputs block plus an exit-value column with formula payoff columns (breakpoints included as rows); paste at A1 and insert a Scatter with Straight Lines chart.
 - **Formulas:** the course formula sheet.
 
 ## Use offline

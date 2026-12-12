@@ -471,7 +471,7 @@ function ctRun(S){
   if(e.t==='safe'){const a=e.a*(1+(e.r||0)/100*(e.y||0));safes.push({n:e.n,raw:e.a,a,cap:e.cap,ct:e.ct,d:(e.d||0)/100,conv:false});
    const B=base();capPrices(B);const x=safes[safes.length-1];
    if(isFinite(x.cp))work.push(`${e.n}: ${money(e.a)}${a!==e.a?` (+interest → ${money(a)})`:''}, ${e.ct}-money cap ${money(e.cap)}. Cap price = ${e.ct==='Pre'?`cap ÷ shares before the SAFE = ${money(e.cap)} ÷ ${sh(B)}`:'post-money cap: SAFE owns amount ÷ cap'} = ${money(x.cp)} → ${sh(a/x.cp)} shares as-converted.`);
-   else work.push(`${e.n}: ${money(e.a)}, no cap – converts at ${Math.round(x.d*100)}% of the next round price.`);
+   else work.push(`${e.n}: ${money(e.a)}, no cap – converts at the next priced round${x.d?` at a ${Math.round(x.d*100)}% discount`:''}.`);
    if(e.col)snap(e.label,isFinite(x.cp)?x.cp:null,null,null,true)}
   else if(e.t==='grant'){const s=e.k*e.s;grants.push({n:`${e.n} (${e.k} × ${sh(e.s)})`,sh:s});unissued-=s;if(unissued<-1e-6)notes.push(`${e.n}: grants exceed the unissued pool.`);
    work.push(`${e.n}: ${e.k} × ${sh(e.s)} = ${sh(s)} options move from unissued to issued (total shares unchanged). Unissued now ${sh(unissued)}.`);
@@ -521,7 +521,7 @@ function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,gra
   if(/\bSAFE\b|convertible note/i.test(s)){const a=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U,'i'));
    const c=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money)?\\s*(?:valuation )?cap','i'))||s.match(new RegExp('cap(?: of)?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money)?','i'));
    const d=s.match(/(\d+(?:\.\d+)?)\s*%\s*discount/i),r=s.match(/(\d+(?:\.\d+)?)\s*%\s*(?:annual )?interest/i);
-   if(a){const e={t:'safe',col:true,label:'Post-SAFE (as-converted at cap)',n:/note/i.test(s)?'Convertible note':'SAFE',a:ctNum(a[1],a[2]),cap:c?ctNum(c[1],c[2]):0,ct:c?(/post/i.test(c[3]||'')?'Post':'Pre'):'None',d:d?+d[1]:0,r:r?+r[1]:0,y:0};
+   if(a){const isN=/convertible note/i.test(s);const e={t:'safe',col:true,label:isN?'Post-note':'Post-SAFE (as-converted at cap)',n:isN?'Convertible note':'SAFE',a:ctNum(a[1],a[2]),cap:c?ctNum(c[1],c[2]):0,ct:c?(/post/i.test(c[3]||'')?'Post':'Pre'):'None',d:d?+d[1]:0,r:r?+r[1]:0,y:0};
     if(c&&!c[3])msgs.push('SAFE cap type not stated – assumed pre-money (course convention: cap ÷ pre-SAFE shares). Check it.');ev.push({at:o.at,e})}}
   // priced round
   const pr=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\bat an?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i'));
@@ -533,8 +533,8 @@ function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,gra
  const firstFin=ev.findIndex(x=>x.e.t!=='grant');
  for(let i=0;i<ev.length;i++){const e=ev[i].e;if(e.t==='grant'&&(firstFin<0||i<firstFin))S.grants.push({n:e.n,k:e.k,s:e.s});else S.events.push(e)}
  // section labels: if the round follows a SAFE called pre-seed, name it from the section heading
- const secs=[...txt.matchAll(/Section \d+:\s*The ([A-Za-z -]+?)(?=\s+[A-Z][a-z]|\s*$)/g)].map(x=>x[1].trim());
- const r0=S.events.find(e=>e.t==='round');if(r0&&secs.length>1&&/Post-Round/.test(r0.label))r0.label='Post-'+secs[1].replace(/ - .*/,'');
+ const secs=[...txt.matchAll(/Section \d+:\s*The ([A-Za-z -]+?)(?=[.:]|\s+[A-Z][a-z]|\s*$)/g)].map(x=>x[1].trim());
+ const r0=S.events.find(e=>e.t==='round');{const yy=txt.match(/\b(one|two|three|four|five|half a|\d+(?:\.\d+)?) (years?|months?) after the (?:note|SAFE)/i)||txt.match(/(?:outstanding|accru\w*)[^.]*?\b(one|two|three|\d+(?:\.\d+)?) (years?|months?)/i);const nt=S.events.find(e=>e.t==='safe'&&e.r>0);if(yy&&nt){let n=yy[1].toLowerCase()==='half a'?0.5:(WORDNUM[yy[1].toLowerCase()]||+yy[1]);if(/month/i.test(yy[2]))n/=12;nt.y=n;msgs.push(`Note outstanding ${n} year(s) at conversion → interest added.`)}else if(nt)msgs.push('Note interest found but not how long it is outstanding – enter Years outstanding.')}if(r0&&secs.length>1&&/Post-Round/.test(r0.label))r0.label='Post-'+secs[1].replace(/ - .*/,'');
  const pref=txt.match(/option pool[^.]*?(?:equal|be|to|of)\s*(\d+(?:\.\d+)?)\s*%\s*(?:after|post|of the post)/i);
  if(pref&&r0){r0.p=+pref[1];msgs.push(`Pool refresh found (${pref[1]}% unissued after the round). It is NOT applied yet – set the round's "Pool top-up" to "Unissued pool = p% of post" for the revised deal.`)}
  if(S.grants.length)msgs.push('Initial grants: '+S.grants.map(g=>`${g.k} × ${sh(g.s)}`).join(', '));

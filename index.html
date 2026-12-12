@@ -291,7 +291,7 @@ const PHRASES=['liquidation preference','participating preferred','convertible p
 const NOTE_STOP=new Set('the a an and or of to in on for is are be will with that this it its as at by from what which who how if their they them you your our we would should can do does did not than then there these those into about after before each per was were has have had any all more most such may might also only other when while where why same both between over under up down out so very just one two three company firm founders founder investor investors question explain why assume following given show work points pts true false whether'.split(' '));
 const rtok=t=>(String(t).toLowerCase().replace(/[$,]/g,' ').match(/[a-z][a-z0-9\-]+|\d+(\.\d+)?%?/g)||[]).filter(w=>!NOTE_STOP.has(w)&&w.length>2).map(w=>w.replace(/(ings|ing|ed|es|s)$/,''));
 let NOTE_IDX=null,USER_CHUNKS=[];
-function buildIdx(){const docs=[...NOTES.map(([s,t])=>({src:'Study guide',sec:s,t})),...FORM.flatMap(([h,ls])=>ls.map(l=>({src:'Formula sheet',sec:h,t:l}))),...USER_CHUNKS];
+function buildIdx(){const docs=[...NOTES.map(([s,t],i)=>({src:'Study guide',sec:s,t,kind:'guide',ci:i})),...FORM.flatMap(([h,ls])=>ls.map(l=>({src:'Formula sheet',sec:h,t:l,kind:'formula'}))).map((d,i)=>({...d,ci:i})),...USER_CHUNKS];
  const toks=docs.map(d=>rtok(d.sec+' '+d.t)),df={};for(const ts of toks)for(const w of new Set(ts))df[w]=(df[w]||0)+1;
  const avg=toks.reduce((a,t)=>a+t.length,0)/Math.max(1,toks.length);NOTE_IDX={docs,toks,df,avg,N:docs.length}}
 function keywords(q){const low=q.toLowerCase(),found=[];for(const p of PHRASES)if(new RegExp('\\b'+p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(low))found.push(p);
@@ -322,18 +322,36 @@ const IDB={db:null,async open(){if(this.db)return this.db;return this.db=await n
  async all(){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('files').objectStore('files').getAll();t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})},
  async put(v){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(v);t.oncomplete=res;t.onerror=()=>rej(t.error)})},
  async del(n){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('files','readwrite');t.objectStore('files').delete(n);t.oncomplete=res;t.onerror=()=>rej(t.error)})}};
-async function loadUserFiles(){try{const fs=await IDB.all();USER_CHUNKS=fs.flatMap(f=>f.chunks.map(c=>({src:f.name,sec:c.sec,t:c.t})));NOTE_IDX=null;return fs}catch{return[]}}
+async function loadUserFiles(){try{const fs=await IDB.all();USER_CHUNKS=fs.flatMap(f=>f.chunks.map((c,i)=>({src:f.name,sec:c.sec,t:c.t,kind:'file',key:f.name,ci:i})));NOTE_IDX=null;return fs}catch{return[]}}
 function loadPdfJs(){return window.pdfjsLib?Promise.resolve(window.pdfjsLib):new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};s.onerror=()=>rej(new Error('Could not load the PDF reader (needs internet)'));document.head.append(s)})}
 function splitChunks(text,sec){const out=[];const parts=text.replace(/\s+/g,' ').trim().match(/[\s\S]{1,700}(?=\s|$)/g)||[];for(const p of parts)if(p.trim().length>40)out.push({sec,t:p.trim()});return out}
 async function ingest(file,status){const name=file.name;let chunks=[];
  if(/\.pdf$/i.test(name)){const lib=await loadPdfJs();const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;
   for(let p=1;p<=pdf.numPages;p++){status.textContent=`Reading ${name}: page ${p} of ${pdf.numPages}…`;const tc=await (await pdf.getPage(p)).getTextContent();chunks.push(...splitChunks(tc.items.map(i=>i.str).join(' '),'page '+p))}}
  else chunks=splitChunks(await file.text(),'text');
- await IDB.put({name,chunks,added:Date.now()});return chunks.length}
+ await IDB.put({name,chunks,added:Date.now(),blob:file});return chunks.length}
 function filesPanel(onChange){const d=el('details');d.style.marginTop='10px';const sm=el('summary',null,'Add your own course files to search (PDF or TXT – stay in this browser)');sm.style.cssText='cursor:pointer;font-weight:600;font-size:14px';d.append(sm);
  const inp=el('input');inp.type='file';inp.multiple=true;inp.accept='.pdf,.txt,.md,.csv';inp.style.marginTop='8px';const st=el('p','hint');const list=el('ul');d.append(inp,st,list);
  const draw=async()=>{const fs=await loadUserFiles();list.replaceChildren();for(const f of fs){const li=el('li',null,`${f.name} – ${f.chunks.length} excerpts `);const x=el('button','btn g','Remove');x.style.cssText='min-height:28px;padding:0 8px;font-size:13px';x.onclick=async()=>{await IDB.del(f.name);await draw();onChange()};li.append(x);list.append(li)}st.textContent=fs.length?'':'Slides and cases you add are indexed here only; nothing is uploaded.'};
  inp.onchange=async()=>{for(const f of inp.files){try{const n=await ingest(f,st);st.textContent=`Added ${f.name} (${n} excerpts).`}catch(e){st.textContent=`${f.name}: ${e.message||'could not read'}`}}inp.value='';await draw();onChange()};draw();return d}
+
+/* ---- full-text viewer for excerpts ---- */
+async function openDoc(hit,terms){
+ let items;if(hit.kind==='guide')items=NOTES.map(([s,t])=>({sec:s,t}));else if(hit.kind==='formula')items=FORM.flatMap(([hh,ls])=>ls.map(l=>({sec:hh,t:l})));else items=USER_CHUNKS.filter(c=>c.key===hit.key).map(c=>({sec:c.sec,t:c.t}));
+ const ov=el('div');ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.style.cssText='position:fixed;inset:0;background:rgba(6,26,46,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px';
+ const bx=el('div','panel');bx.style.cssText='width:min(900px,100%);max-height:92vh;display:flex;flex-direction:column;margin:0;padding:0;overflow:hidden';
+ const hd=el('div');hd.style.cssText='display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line)';
+ const tt=el('h2',null,hit.src);tt.style.fontSize='19px';const btns=el('div','row');btns.style.margin='0';
+ const close=el('button','btn g','Close');close.style.minHeight='38px';btns.append(close);hd.append(tt,btns);
+ const body=el('div');body.style.cssText='overflow:auto;padding:8px 18px 18px';bx.append(hd,body);ov.append(bx);document.body.append(ov);
+ const shut=()=>{ov.remove();document.removeEventListener('keydown',esc)};const esc=e=>{if(e.key==='Escape')shut()};document.addEventListener('keydown',esc);close.onclick=shut;ov.onclick=e=>{if(e.target===ov)shut()};close.focus();
+ let last=null,target=null;items.forEach((c,i)=>{if(c.sec!==last){const s=el('h3',null,hit.kind==='file'?c.sec.replace(/^page/,'Page'):c.sec);s.style.cssText='margin:16px 0 6px;font-size:16px;color:var(--mute)';body.append(s);last=c.sec}
+  const p=el('p');p.style.cssText='margin:6px 0;padding:6px 8px;border-radius:8px';p.innerHTML=hl(c.t,terms);if(i===hit.ci){p.style.background='light-dark(#fff4c2,#3a3410)';p.style.outline='2px solid #ffb35c';target=p}body.append(p)});
+ if(target)setTimeout(()=>target.scrollIntoView({block:'center'}),0);
+ if(hit.kind==='file'){try{const db=await IDB.open();const rec=await new Promise((res,rej)=>{const r=db.transaction('files').objectStore('files').get(hit.key);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+  if(rec?.blob){const pg=/^page (\d+)/.exec(hit.sec);const isPdf=/\.pdf$/i.test(hit.key);const a=el('a','btn',isPdf&&pg?`Open original PDF at page ${pg[1]} ↗`:'Open original file ↗');a.style.cssText='min-height:38px;display:inline-flex;align-items:center;text-decoration:none';
+   const url=URL.createObjectURL(rec.blob);a.href=url+(isPdf&&pg?'#page='+pg[1]:'');a.target='_blank';a.rel='noopener';btns.prepend(a)}
+  else{const n=el('span','hint','Re-add this file to open the original PDF');n.style.margin='0';btns.prepend(n)}}catch{}}}
 let RTOKEN=0;
 function researchCard(q){const c=el('div','card');c.append(el('h3',null,'Research: keywords, course notes and the web'));
  const kw=keywords(q);const ki=el('input');ki.value=kw.join(', ');ki.setAttribute('aria-label','Keywords');const kl=el('div','k','Keywords (edit to refine)');c.append(kl,ki);
@@ -342,7 +360,7 @@ function researchCard(q){const c=el('div','card');c.append(el('h3',null,'Researc
  c.append(filesPanel(()=>run(false)));
  let t2;const run=(web=true)=>{const terms=ki.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);const my=++RTOKEN;
   notesBox.replaceChildren();const hits=searchNotes(terms);if(!hits.length)notesBox.append(el('p','hint','No matching notes for these keywords.'));
-  for(const h of hits.slice(0,6)){const d=el('div','qa');const t=el('div');t.append(el('span','tag',h.src),el('span','tag p',h.sec));const p=el('p');p.style.margin='4px 0';p.innerHTML=hl(bestExcerpt(h.t,terms),terms);d.append(t,p);
+  for(const h of hits.slice(0,6)){const d=el('div','qa');const t=el('div');const open=el('button','tag',h.src+' – open full text ↗');open.title='View the whole document with this excerpt highlighted';open.style.cssText='border:0;cursor:pointer;font:inherit;font-size:12.5px;font-weight:700';open.onclick=()=>openDoc(h,terms);t.append(open,el('span','tag p',h.sec));const p=el('p');p.style.margin='4px 0';p.innerHTML=hl(bestExcerpt(h.t,terms),terms);d.append(t,p);
    if(h.t.length>450){const more=el('button','btn g','Show full excerpt');more.style.cssText='min-height:30px;padding:2px 10px;font-size:13px';more.onclick=()=>{p.innerHTML=hl(h.t,terms);more.remove()};d.append(more)}notesBox.append(d)}
   gBox.replaceChildren();const qs=terms.slice(0,5).map(t=>t.includes(' ')?`"${t}"`:t).join(' ');
   for(const [lab,op] of [['Google (web results)',''],['YC – SAFEs','site:ycombinator.com'],['NVCA – terms','site:nvca.org'],['Investopedia','site:investopedia.com'],['Carta','site:carta.com'],['Cooley','site:cooley.com OR site:cooleygo.com']]){const a=el('a',null,lab);a.target='_blank';a.rel='noopener';a.href='https://www.google.com/search?udm=14&q='+encodeURIComponent((op?op+' ':'')+qs);a.style.cssText='border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 13px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none';gBox.append(a)}

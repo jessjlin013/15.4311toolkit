@@ -13,7 +13,7 @@ A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in 
   - anti-dilution (none, full ratchet, weighted average), staging and implied probabilities, LTV/CAC
 - **Break down a question:** paste a question and the closest answer-bank matches appear first. Next, a keyword **Research** panel shows highlighted excerpts from the study notes and formula sheet (plus any course PDFs you add – kept only in your browser), live excerpts from Wikipedia, and one-click Google searches of trusted sites. Then the course topics, steps, ambiguities and traps.
 - **Self-check:** a checklist of common mistakes by topic.
-- **Answer bank:** 146 questions with reasoned answers: every question from the four practice exams (2023, practice final, 2024, 2025) plus predicted questions. Searchable and filterable by exam.
+- **Answer bank:** 218 questions with reasoned answers: every question from the four practice exams (2023, practice final, 2024, 2025), 72 written from the class lectures in the same style (Coupa, unit economics, Strava, multi-stage, Fast Ion, terms, non-priced, BionX, founder issues, ETA), plus predicted questions. Searchable and filterable by exam or lecture. The study-guide excerpts used by the search panel also include notes from each lecture.
 - **Payoff diagram:** convertible vs participating (capped) preferred, with breakpoints and the crossover exit value.
 - **Formulas:** the course formula sheet.
 

@@ -7,6 +7,7 @@ A study and exam aid for MIT 15.431 Entrepreneurial Finance. Everything runs in 
 ## What's inside
 
 - **Search & sources:** Google search links (web results) for all of Google or trusted sites (YC, NVCA, Cooley, Carta, Investopedia), plus sources to bookmark.
+- **Cap table builder:** paste the case text and press "Fill from question" (or type the inputs) to build a stage-by-stage cap table in the exam template layout (Dollars Invested · # of Shares · % fully diluted). It handles founders, option pool and grants, SAFEs and notes (pre- or post-money cap, discount, interest), priced rounds with an optional pool refresh, and SAFE conversion at the lower of the cap and discount prices. "Copy for Excel" pastes into cell A1 with live % and total formulas, and it also gives quick answers and show-your-work text.
 - **Calculators**, each showing its work and running automatic checks:
   - priced round with option pool shuffle, grant-to-target-%, quick dilution
   - SAFE/note conversion (cap vs discount), VC method, scenario MOIC/IRR

@@ -75,10 +75,10 @@ const fM=v=>'$'+(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.to
 const irr=(m,t)=>t>0&&m>0?m**(1/t)-1:NaN;
 
 /* ================= TABS ================= */
-const TABS=[['plan','Search & sources'],['calc','Calculators'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
+const TABS=[['plan','Search & sources'],['calc','Calculators'],['cap','Cap table'],['parse','Break down a question'],['check','Self-check'],['bank','Answer bank'],['payoff','Payoff diagram'],['formulas','Formulas']];
 let cur=store.get('tab','plan');
 function nav(){const n=$('nav');n.replaceChildren();for(const [k,l] of TABS){const b=el('button',k===cur?'on':'',l);b.onclick=()=>{cur=k;store.set('tab',k);nav();render()};n.append(b)}}
-function render(){const m=$('main');m.replaceChildren();({plan:Plan,calc:Calc,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
+function render(){const m=$('main');m.replaceChildren();({plan:Plan,calc:Calc,cap:CapTable,parse:Parse,check:Check,bank:Bank,payoff:Payoff,formulas:Formulas})[cur](m)}
 
 
 /* ================= EXAM PLAN ================= */
@@ -428,6 +428,206 @@ const FORM=[['Cap tables',['Post = pre + I; investor % = I ÷ post','Price = pre
  ['Unit economics',['m = ARPA − cost to serve','LTV = m ÷ (1 + d − NRR); start-of-year × (1 + d)','Payback = CAC ÷ monthly m; burn multiple = net burn ÷ net new ARR','Rule of 40: growth % + margin % ≥ 40%','OCF = op income − ΔNOA']]];
 function Formulas(m){const p=el('div','panel');p.append(el('h2',null,'Formula sheet'));const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(300px,1fr))';g.style.gap='12px';
  for(const [h,ls] of FORM){const c=el('div','card');c.append(el('h3',null,h));const u=el('ul');for(const l of ls)u.append(el('li',null,l));c.append(u);g.append(c)}p.append(g);m.append(p)}
+
+/* ================= CAP TABLE BUILDER ================= */
+const CT_EX={q:'',N:15000000,first:'Pre-SAFE',founders:[{n:'Alex Dusterson',p:40},{n:'Taylor Sweeply',p:30},{n:'Jamie Mopwright',p:20}],pool:10,
+ grants:[{n:'Two initial employees',k:2,s:150000}],
+ events:[{t:'safe',col:true,label:'Post-SAFE (as-converted at cap)',n:'SAFE',a:1100000,cap:9000000,ct:'Pre',d:0,r:0,y:0},
+  {t:'grant',col:false,label:'After new grants',n:'Five new employees',k:5,s:75000},
+  {t:'round',col:true,label:'Post-Seed',n:'STUBM Ventures (Preferred)',I:3000000,vt:'Post',val:16000000,pm:'none',p:10}],detail:false};
+let CT=store.get('ct',null)||JSON.parse(JSON.stringify(CT_EX));
+const ctSave=()=>store.set('ct',CT);
+const WORDNUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,a:1,an:1};
+function ctNum(s,unit){let x=parseFloat(String(s).replace(/,/g,''));const u=(unit||'').toLowerCase();if(u.startsWith('b'))x*=1e9;else if(u==='m'||u.startsWith('mil')||u==='mm')x*=1e6;else if(u==='k'||u.startsWith('thou'))x*=1e3;return x}
+
+/* ---- engine ---- */
+function ctRun(S){
+ const notes=[],cols=[],work=[];
+ const fd=S.founders.map(f=>({n:f.n,sh:S.N*f.p/100}));
+ const poolTot=S.N*S.pool/100;const grants=[];let unissued=poolTot;
+ const fsum=S.founders.reduce((a,f)=>a+f.p,0)+S.pool;if(Math.abs(fsum-100)>1e-6)notes.push(`Founders + pool add to ${fsum}% of the initial shares, not 100%.`);
+ for(const g of S.grants){const s=g.k*g.s;grants.push({n:`${g.n} (${g.k} × ${sh(g.s)})`,sh:s});unissued-=s}
+ if(unissued<-1e-6)notes.push('Initial grants exceed the option pool.');
+ work.push(`Initial: ${sh(S.N)} shares. `+S.founders.map(f=>`${f.n} ${f.p}% = ${sh(S.N*f.p/100)}`).join('; ')+`; pool ${S.pool}% = ${sh(poolTot)} (issued ${sh(poolTot-unissued)}, unissued ${sh(unissued)}).`);
+ const safes=[],prefs=[];
+ const base=()=>fd.reduce((a,x)=>a+x.sh,0)+grants.reduce((a,x)=>a+x.sh,0)+unissued+prefs.reduce((a,x)=>a+x.sh,0)+safes.filter(x=>x.conv).reduce((a,x)=>a+x.sh,0);
+ const capPrices=B=>{const open=safes.filter(x=>!x.conv);const pf=open.filter(x=>x.ct==='Post'&&x.cap>0).reduce((s,x)=>s+x.a/x.cap,0),Cp=B/(1-pf);
+  for(const x of open)x.cp=x.cap>0&&x.ct!=='None'?(x.ct==='Pre'?x.cap/B:x.cap/Cp):Infinity;return open};
+ const snap=(label,price,pre,post,asConv)=>{const rows=[];
+  fd.forEach((f,i)=>rows.push({id:'f'+i,k:'f',n:f.n,d:0,s:f.sh}));
+  rows.push({id:'g1',k:'gap'},{id:'h',k:'hdr',n:'Common - Employee Option Pool'});
+  rows.push({id:'iss',k:'iss',n:'Issued',d:0,s:grants.reduce((a,x)=>a+x.sh,0)});
+  grants.forEach((g,i)=>rows.push({id:'d'+i,k:'det',n:'   '+g.n,d:0,s:g.sh}));
+  rows.push({id:'un',k:'un',n:'Unissued',d:0,s:unissued},{id:'g2',k:'gap'});
+  let B=base();const open=capPrices(B);
+  safes.forEach((x,i)=>{let s=x.conv?x.sh:0;if(!x.conv&&asConv&&isFinite(x.cp))s=x.a/x.cp;rows.push({id:'s'+i,k:'safe',n:x.n,d:x.raw,s,note:!x.conv&&!asConv&&false?'':(!x.conv&&!isFinite(x.cp)?'no cap: converts at the next round':'')})});
+  prefs.forEach((p,i)=>rows.push({id:'p'+i,k:'pref',n:p.n,d:p.I,s:p.sh}));
+  const tot=rows.filter(r=>['f','iss','un','safe','pref'].includes(r.k)).reduce((a,r)=>a+r.s,0);
+  rows.push({id:'g3',k:'gap'},{id:'tot',k:'tot',n:'Total',d:rows.filter(r=>r.d).reduce((a,r)=>a+r.d,0),s:tot});
+  const c={label,rows,tot,price,pre,post};if(label!==null)cols.push(c);return c};
+ const hasSafeFirst=S.events.length&&S.events[0].t==='safe';
+ snap(S.first||(hasSafeFirst?'Pre-SAFE':'Founding'),null,null,null,false);
+ S.events.forEach((e,ix)=>{
+  if(e.t==='safe'){const a=e.a*(1+(e.r||0)/100*(e.y||0));safes.push({n:e.n,raw:e.a,a,cap:e.cap,ct:e.ct,d:(e.d||0)/100,conv:false});
+   const B=base();capPrices(B);const x=safes[safes.length-1];
+   if(isFinite(x.cp))work.push(`${e.n}: ${money(e.a)}${a!==e.a?` (+interest → ${money(a)})`:''}, ${e.ct}-money cap ${money(e.cap)}. Cap price = ${e.ct==='Pre'?`cap ÷ shares before the SAFE = ${money(e.cap)} ÷ ${sh(B)}`:'post-money cap: SAFE owns amount ÷ cap'} = ${money(x.cp)} → ${sh(a/x.cp)} shares as-converted.`);
+   else work.push(`${e.n}: ${money(e.a)}, no cap – converts at ${Math.round(x.d*100)}% of the next round price.`);
+   if(e.col)snap(e.label,isFinite(x.cp)?x.cp:null,null,null,true)}
+  else if(e.t==='grant'){const s=e.k*e.s;grants.push({n:`${e.n} (${e.k} × ${sh(e.s)})`,sh:s});unissued-=s;if(unissued<-1e-6)notes.push(`${e.n}: grants exceed the unissued pool.`);
+   work.push(`${e.n}: ${e.k} × ${sh(e.s)} = ${sh(s)} options move from unissued to issued (total shares unchanged). Unissued now ${sh(unissued)}.`);
+   if(e.col)snap(e.label,null,null,null,true)}
+  else if(e.t==='round'){const B=base(),U=unissued,open=capPrices(B);
+   const V=e.vt==='Post'?e.val:e.vt==='Pre'?e.val+e.I:e.I/(e.val/100),p=e.pm==='unissued'?e.p/100:0;let top=p>0,X=0;
+   for(const x of open)x.bind=false;
+   for(let it=0;it<20;it++){let num=(1-(top?p:0))*V-e.I,den=top?B-U:B;for(const x of open){if(x.bind)den+=x.a/x.cp;else num-=x.a/(1-x.d)}X=num/den;
+    let ch=false;for(const x of open){const b=x.cp<(1-x.d)*X;if(b!==x.bind){x.bind=b;ch=true}}const nt=p>0&&p*V/X>U;if(nt!==top){top=nt;ch=true}if(!ch)break}
+   const T=V/X;let newPool=0;if(top){newPool=p*T-U;unissued=p*T}
+   const inv=e.I/X;
+   work.push(`${e.n}: ${money(e.I)} at ${money(V)} post (pre ${money(V-e.I)}) → investor owns ${money(e.I)} ÷ ${money(V)} = ${pct(e.I/V)}.`);
+   if(e.pm==='unissued')work.push(top?`Pool refresh: unissued pool must be ${e.p}% of post → T = (shares before − unissued ${sh(U)}${open.length?' + SAFE shares':''}) ÷ (1 − ${pct(e.I/V)} − ${e.p}%); new pool shares = ${e.p}% × ${sh(T)} − ${sh(U)} = ${sh(newPool)} (paid for by existing holders, pre-money).`:`Pool refresh not needed: unissued ${sh(U)} already ≥ ${e.p}% of post.`);
+   for(const x of open){const cpx=x.bind?x.cp:(1-x.d)*X;x.sh=x.a/cpx;x.conv=true;
+    work.push(`${x.n} converts at ${x.bind?'the cap price':x.d>0?`the ${Math.round(x.d*100)}% discount price`:'the round price'} ${money(cpx)} (cap price ${isFinite(x.cp)?money(x.cp):'none'}, discounted round price ${money((1-x.d)*X)}) → ${sh(x.sh)} shares.`)}
+   prefs.push({n:e.n,I:e.I,sh:inv});
+   work.push(`Price per share = pre-money ÷ pre-money fully diluted shares = ${money(V-e.I)} ÷ ${sh(T-inv)} = ${money(X)}; investor shares = ${money(e.I)} ÷ ${money(X)} = ${sh(inv)}; total = ${sh(T)}.`);
+   if(e.col!==false)snap(e.label,X,V-e.I,V,true)}
+ });
+ const lay=snap(null,null,null,null,true).rows;
+ for(const c of cols){const by={};for(const r of c.rows)by[r.id]=r;c.rows=lay.map(r=>by[r.id]||(['gap','hdr'].includes(r.k)?{id:r.id,k:r.k,n:r.n}:{id:r.id,k:r.k,n:r.n,d:0,s:0}))}
+ return{cols,notes,work}}
+
+/* ---- question parser ---- */
+function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,grants:[],events:[],detail:false};const txt=q.replace(/\s+/g,' ');
+ const sents=txt.split(/(?<=[.!?])\s+(?=[A-Z“"])/);let pos=0;const sp=sents.map(s=>{const o={s,at:pos};pos+=s.length+1;return o});
+ const U='(million|mil|mm|m|k|thousand|billion|b)?\\b';
+ // shares
+ let m=txt.match(new RegExp('share count(?: of| to| was| is)?\\s*([\\d.,]+)\\s*'+U,'i'))||txt.match(new RegExp('([\\d.,]+)\\s*'+U+'\\s*(?:total |common |founder )?shares','i'));
+ if(m){S.N=ctNum(m[1],m[2]);msgs.push(`Total initial shares: ${sh(S.N)}`)}else msgs.push('Total initial shares: not found – enter it.');
+ // founders
+ const full=[...txt.matchAll(/\b([A-Z][a-z]+) ([A-Z][a-zA-Z'-]+)\b/g)].map(x=>[x[1],x[0]]);
+ for(const x of txt.matchAll(/\b([A-Z][a-z]+)(?: [A-Z][a-z]+)? (?:should |will |would )?(?:get|gets|receives?|owns?|has|takes?|holds?|keeps?)(?: about| an?)? (\d+(?:\.\d+)?)\s*%/g)){
+  const f=full.find(y=>y[0]===x[1]);S.founders.push({n:f?f[1]:x[1],p:+x[2]})}
+ if(S.founders.length)msgs.push('Founders: '+S.founders.map(f=>`${f.n} ${f.p}%`).join(', '));else{S.founders=[{n:'Founder 1',p:50},{n:'Founder 2',p:40}];msgs.push('Founders: not found – edit the rows.')}
+ m=txt.match(/(\d+(?:\.\d+)?)\s*%\s*(?:employee )?(?:stock )?option pool/i)||txt.match(/option pool (?:of|equal to|at) (\d+(?:\.\d+)?)\s*%/i);
+ S.pool=m?+m[1]:Math.max(0,100-S.founders.reduce((a,f)=>a+f.p,0));msgs.push(`Option pool: ${S.pool}%${m?'':' (= 100% − founders)'}`);
+ // events in order
+ const ev=[];
+ for(const o of sp){const s=o.s;
+  // grants
+  const g=s.match(/each[^.]*?([\d.,]+)\s*(k|thousand|m|million)?\s*(?:shares|options|stock options)/i);
+  if(g&&!/SAFE|valuation|term sheet/i.test(s)){const nw=s.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b(?= (?:more |new |additional |initial |early |key )?[a-z]+)/i);
+   const k=nw?(WORDNUM[nw[1].toLowerCase()]||+nw[1]):1;const what=(s.match(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) ((?:more |new |additional )?[a-z]+)/i)||[,'employees'])[1];
+   ev.push({at:o.at,e:{t:'grant',col:false,label:'After new grants',n:`${k} ${what}`.replace(/^./,c=>c.toUpperCase()),k,s:ctNum(g[1],g[2])}})}
+  // SAFE / note
+  if(/\bSAFE\b|convertible note/i.test(s)){const a=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U,'i'));
+   const c=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money)?\\s*(?:valuation )?cap','i'))||s.match(new RegExp('cap(?: of)?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money)?','i'));
+   const d=s.match(/(\d+(?:\.\d+)?)\s*%\s*discount/i),r=s.match(/(\d+(?:\.\d+)?)\s*%\s*(?:annual )?interest/i);
+   if(a){const e={t:'safe',col:true,label:'Post-SAFE (as-converted at cap)',n:/note/i.test(s)?'Convertible note':'SAFE',a:ctNum(a[1],a[2]),cap:c?ctNum(c[1],c[2]):0,ct:c?(/post/i.test(c[3]||'')?'Post':'Pre'):'None',d:d?+d[1]:0,r:r?+r[1]:0,y:0};
+    if(c&&!c[3])msgs.push('SAFE cap type not stated – assumed pre-money (course convention: cap ÷ pre-SAFE shares). Check it.');ev.push({at:o.at,e})}}
+  // priced round
+  const pr=s.match(new RegExp('\\$\\s*([\\d.,]+)\\s*'+U+'[^.$]*?\\bat an?\\s*\\$\\s*([\\d.,]+)\\s*'+U+'\\s*(pre-money|post-money|pre money|post money|pre|post)','i'));
+  if(pr&&!/\bSAFE\b|cap\b/i.test(s)){const who=(s.match(/\b([A-Z][A-Za-z0-9&]+(?: [A-Z][A-Za-z0-9&]+)*) (?:offers|invests|proposes|leads|wants to invest|is offering)/)||[,'Investor'])[1];
+   const rnd=(s.match(/\b(pre-seed|seed|Series [A-F])\b/i)||[,''])[1];
+   ev.push({at:o.at,e:{t:'round',col:true,label:'Post-'+(rnd?rnd.replace(/^./,c=>c.toUpperCase()):'Round'),n:`${who} (Preferred)`,I:ctNum(pr[1],pr[2]),vt:/post/i.test(pr[5])?'Post':'Pre',val:ctNum(pr[3],pr[4]),pm:'none',p:10}})}
+ }
+ ev.sort((a,b)=>a.at-b.at);
+ const firstFin=ev.findIndex(x=>x.e.t!=='grant');
+ for(let i=0;i<ev.length;i++){const e=ev[i].e;if(e.t==='grant'&&(firstFin<0||i<firstFin))S.grants.push({n:e.n,k:e.k,s:e.s});else S.events.push(e)}
+ // section labels: if the round follows a SAFE called pre-seed, name it from the section heading
+ const secs=[...txt.matchAll(/Section \d+:\s*The ([A-Za-z -]+?)(?=\s+[A-Z][a-z]|\s*$)/g)].map(x=>x[1].trim());
+ const r0=S.events.find(e=>e.t==='round');if(r0&&secs.length>1&&/Post-Round/.test(r0.label))r0.label='Post-'+secs[1].replace(/ - .*/,'');
+ const pref=txt.match(/option pool[^.]*?(?:equal|be|to|of)\s*(\d+(?:\.\d+)?)\s*%\s*(?:after|post|of the post)/i);
+ if(pref&&r0){r0.p=+pref[1];msgs.push(`Pool refresh found (${pref[1]}% unissued after the round). It is NOT applied yet – set the round's "Pool top-up" to "Unissued pool = p% of post" for the revised deal.`)}
+ if(S.grants.length)msgs.push('Initial grants: '+S.grants.map(g=>`${g.k} × ${sh(g.s)}`).join(', '));
+ for(const e of S.events)msgs.push(e.t==='safe'?`${e.n}: ${money(e.a)}, cap ${e.cap?money(e.cap)+' ('+e.ct+'-money)':'none'}${e.d?', '+e.d+'% discount':''}`:e.t==='grant'?`Later grants: ${e.k} × ${sh(e.s)}`:`Round: ${e.n} ${money(e.I)} at ${money(e.val)} ${e.vt}-money`);
+ if(!S.events.length)msgs.push('No SAFE or priced round found – add them with the buttons.');
+ S.first=S.events.length&&S.events[0].t==='safe'?'Pre-SAFE':'Founding';
+ return{S,msgs}}
+
+/* ---- UI ---- */
+function CapTable(m){
+ const P=el('div','panel');P.append(el('h2',null,'Cap table builder'),el('p','hint','Paste the case text and press Fill, or type the inputs. Every change recalculates. Columns follow the exam template: Dollars Invested · # of Shares · % (fully diluted). SAFEs show as-converted at the cap until a priced round converts them at the lower of the cap price and the discounted round price.'));
+ const ta=el('textarea');ta.rows=5;ta.placeholder='Paste the mini-case background and financing paragraphs here (e.g. the ButlerBot case)…';ta.value=CT.q||'';ta.oninput=()=>{CT.q=ta.value;ctSave()};P.append(ta);
+ const rb=el('div','row'),fill=el('button','btn','Fill from question'),ex=el('button','btn g','Load ButlerBot example'),clr=el('button','btn g','Clear');rb.append(fill,ex,clr);P.append(rb);
+ const msg=el('div');P.append(msg);
+ fill.onclick=()=>{const{S,msgs}=ctParse(ta.value);CT=S;ctSave();render();const b=$('main').querySelector('#ctmsg');if(b){b.replaceChildren(el('div','k','Read from the question – check each field:'));const u=el('ul');for(const x of msgs)u.append(el('li',null,x));b.append(u)}};
+ ex.onclick=()=>{CT=JSON.parse(JSON.stringify(CT_EX));CT.q=ta.value;ctSave();render()};
+ clr.onclick=()=>{CT={q:'',N:10000000,first:'Founding',founders:[{n:'Founder 1',p:50},{n:'Founder 2',p:40}],pool:10,grants:[],events:[],detail:false};ctSave();render()};
+ msg.id='ctmsg';m.append(P);
+ const L=el('div','panel'),R=el('div','panel');m.append(R,L);
+ const out=el('div');R.append(out);
+ const fld=(obj,k,lab,opts,txt)=>{const d=el('div');const l=el('label',null,lab);let i;if(opts){i=el('select');for(const o of opts){const op=el('option',null,o[1]);op.value=o[0];i.append(op)}}else{i=el('input');if(!txt)i.inputMode='decimal'}
+  i.value=obj[k]??'';const h=()=>{obj[k]=opts||txt?i.value:N(i.value);ctSave();calc()};i.addEventListener('input',h);i.addEventListener('change',h);d.append(l,i);return d};
+ // founding
+ L.append(el('h2',null,'Founding'));let f=el('div','f');f.append(fld(CT,'N','Total initial shares'),fld(CT,'pool','Option pool % of initial shares'),fld(CT,'first','First column label',null,true));L.append(f);
+ L.append(el('div','k','Founders (% of initial shares)'));
+ CT.founders.forEach((x,i)=>{const r=el('div','f');r.style.gridTemplateColumns='minmax(0,2fr) minmax(0,1fr) auto';r.style.maxWidth='620px';r.style.marginTop='6px';r.append(fld(x,'n','Name',null,true),fld(x,'p','%'));const del=el('button','btn g','✕');del.title='Remove';del.style.alignSelf='end';del.onclick=()=>{CT.founders.splice(i,1);ctSave();render()};r.append(del);L.append(r)});
+ const af=el('button','btn g','+ Founder');af.style.marginTop='8px';af.onclick=()=>{CT.founders.push({n:'Founder '+(CT.founders.length+1),p:0});ctSave();render()};L.append(af);
+ L.append(el('div','k','Option grants before any financing (come out of the pool)'));
+ CT.grants.forEach((x,i)=>{const r=el('div','f');r.style.gridTemplateColumns='minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto';r.style.maxWidth='720px';r.style.marginTop='6px';r.append(fld(x,'n','Who',null,true),fld(x,'k','How many'),fld(x,'s','Shares each'));const del=el('button','btn g','✕');del.style.alignSelf='end';del.onclick=()=>{CT.grants.splice(i,1);ctSave();render()};r.append(del);L.append(r)});
+ const ag=el('button','btn g','+ Grant');ag.style.marginTop='8px';ag.onclick=()=>{CT.grants.push({n:'Employees',k:1,s:100000});ctSave();render()};L.append(ag);
+ // events
+ L.append(el('h2',null,'Financing steps, in order'));L.lastChild.style.marginTop='18px';
+ CT.events.forEach((e,i)=>{const c=el('div','card');const hd=el('div','row');hd.style.marginTop='0';hd.style.justifyContent='space-between';
+  hd.append(el('h3',null,`${i+1}. ${e.t==='safe'?'SAFE / convertible note':e.t==='grant'?'New option grants':'Priced round'}`));const bs=el('div','row');bs.style.marginTop='0';
+  const up=el('button','btn g','↑');up.title='Move up';up.disabled=i===0;up.onclick=()=>{[CT.events[i-1],CT.events[i]]=[CT.events[i],CT.events[i-1]];ctSave();render()};
+  const del=el('button','btn g','✕');del.title='Remove';del.onclick=()=>{CT.events.splice(i,1);ctSave();render()};bs.append(up,del);hd.append(bs);c.append(hd);
+  const ff=el('div','f');
+  if(e.t==='safe')ff.append(fld(e,'n','Name',null,true),fld(e,'a','Amount ($)'),fld(e,'ct','Cap type',[['Pre','Pre-money cap'],['Post','Post-money cap'],['None','No cap']]),fld(e,'cap','Cap ($)'),fld(e,'d','Discount %'),fld(e,'r','Note interest % / yr'),fld(e,'y','Years outstanding'));
+  else if(e.t==='grant')ff.append(fld(e,'n','Who',null,true),fld(e,'k','How many'),fld(e,'s','Options each'));
+  else ff.append(fld(e,'n','Investor / security',null,true),fld(e,'I','Investment ($)'),fld(e,'vt','Valuation given as',[['Post','Post-money'],['Pre','Pre-money'],['Pct','% of company sold']]),fld(e,'val','Valuation ($) or % sold'),fld(e,'pm','Pool top-up',[['none','None'],['unissued','Unissued pool = p% of post (pre-money)']]),fld(e,'p','p %'));
+  ff.append(fld(e,'label','Column label',null,true));
+  const cw=el('div');const cl=el('label',null,'Show as a column');const cb=el('select');for(const [v,t] of [['1','Yes'],['0','No']]){const o=el('option',null,t);o.value=v;cb.append(o)}cb.value=e.col===false?'0':'1';cb.onchange=()=>{e.col=cb.value==='1';ctSave();calc()};cw.append(cl,cb);ff.append(cw);
+  c.append(ff);L.append(c)});
+ const ar=el('div','row');for(const [t,lab] of [['safe','+ SAFE / note'],['grant','+ New grants'],['round','+ Priced round']]){const b=el('button','btn g',lab);b.onclick=()=>{CT.events.push(t==='safe'?{t,col:true,label:'Post-SAFE (as-converted at cap)',n:'SAFE',a:1000000,cap:10000000,ct:'Pre',d:0,r:0,y:0}:t==='grant'?{t,col:false,label:'After new grants',n:'New employees',k:1,s:50000}:{t,col:true,label:'Post-Series A',n:'Series A investor (Preferred)',I:5000000,vt:'Post',val:25000000,pm:'none',p:10});ctSave();render()};ar.append(b)}L.append(ar);
+ // output
+ function calc(){out.replaceChildren(el('h2',null,'Cap table'));let res;try{res=ctRun(CT)}catch(err){out.append(el('div','empty','Check the inputs.'));return}
+  const{cols,notes,work}=res;for(const n of notes){const p=el('p','bad',n);out.append(p)}
+  const dt=el('label','chk');const dc=el('input');dc.type='checkbox';dc.checked=!!CT.detail;dc.onchange=()=>{CT.detail=dc.checked;ctSave();calc()};dt.append(dc,el('span',null,'Show each grant under Issued (also in the copy)'));out.append(dt);
+  const t=el('table');const h1=el('tr'),h2=el('tr');h1.append(el('th'));h2.append(el('th',null,'Security'));
+  for(const c of cols){const th=el('th',null,c.label);th.colSpan=3;th.style.textAlign='center';th.style.borderLeft='2px solid var(--line)';h1.append(th);for(const x of ['Dollars Invested','# of Shares','% (FD)']){const t2=el('th',null,x);if(x[0]==='D')t2.style.borderLeft='2px solid var(--line)';h2.append(t2)}}
+  t.append(h1,h2);const nr=cols[0].rows.length;
+  for(let r=0;r<nr;r++){const k=cols[cols.length-1].rows[r].k;if(k==='det'&&!CT.detail)continue;const tr=el('tr');const r0=cols[cols.length-1].rows[r];
+   const td0=el('td',null,r0.n||'');if(k==='hdr'||k==='tot')td0.style.fontWeight='700';if(k==='det'){td0.style.color='var(--mute)';td0.style.fontStyle='italic'}tr.append(td0);
+   for(const c of cols){const x=c.rows[r];const a=el('td',null,x&&x.d?money(x.d):''),b=el('td',null,x&&x.s!=null?sh(x.s):''),d=el('td',null,x&&x.s!=null?pct(x.s/c.tot):'');a.style.borderLeft='2px solid var(--line)';
+    if(x&&x.note){b.textContent='0';b.title=x.note}if(k==='tot'){a.style.fontWeight=b.style.fontWeight=d.style.fontWeight='700'}if(k==='det'){b.style.color=d.style.color='var(--mute)'}tr.append(a,b,d)}
+   if(k==='gap'){tr.replaceChildren(el('td'));const e2=el('td');e2.colSpan=cols.length*3;tr.append(e2)}t.append(tr)}
+  const extra=[['Price per share',c=>c.price!=null?money(c.price):''],['Pre-money valuation',c=>c.pre!=null?money(c.pre):''],['Post-money valuation',c=>c.post!=null?money(c.post):'']];
+  for(const [lab,fn] of extra){const tr=el('tr');tr.append(el('td',null,lab));for(const c of cols){const a=el('td');a.style.borderLeft='2px solid var(--line)';const b=el('td',null,fn(c));b.colSpan=2;tr.append(a,b)}t.append(tr)}
+  const sc=el('div','scroll');sc.append(t);out.append(sc);
+  for(const c of cols)for(const x of c.rows)if(x.k==='safe'&&x.note){out.append(el('p','hint',`${x.n}: no cap, so it has no shares until the priced round.`));break}
+  // copy
+  const grid=ctGrid(cols,!!CT.detail);
+  const row=el('div','row');const b1=el('button','btn','Copy for Excel (formulas)'),b2=el('button','btn g','Copy values'),b3=el('button','btn g','Download CSV');row.append(b1,b2,b3);out.append(row);
+  out.append(el('p','hint','Paste into cell A1 of the exam template (or a blank sheet): the % column and totals stay live formulas. Layout matches “Suggested Starting Point”: stage label in row 1, headers in row 2.'));
+  const cp=async(txt,btn)=>{try{await navigator.clipboard.writeText(txt);btn.textContent='Copied'}catch{btn.textContent='Copy blocked – use Download'}};
+  b1.onclick=()=>cp(grid.map(r=>r.map(x=>x.f??x.v??'').join('\t')).join('\n'),b1);
+  b2.onclick=()=>cp(grid.map(r=>r.map(x=>x.v??'').join('\t')).join('\n'),b2);
+  b3.onclick=()=>{const csv=grid.map(r=>r.map(x=>{const s=String(x.f??x.v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='cap_table.csv';a.click()};
+  // answers + work
+  out.append(el('h2',null,'Quick answers'));out.lastChild.style.marginTop='16px';
+  const qa=el('table','res');const last=cols[cols.length-1];
+  for(const c of cols.slice(1)){const tr=el('tr');const th=el('td',null,c.label);th.colSpan=2;th.style.fontWeight='800';th.style.color='var(--pink)';tr.append(th);qa.append(tr);
+   for(const x of c.rows)if(!(['det','safe','pref'].includes(x.k)&&!x.s)&&['f','det','safe','pref','un'].includes(x.k)||(x.k==='iss'&&!c.rows.some(y=>y.k==='det'))){const tr2=el('tr');tr2.append(el('td',null,x.n.trim()),el('td',null,`${sh(x.s)} shares · ${pct(x.s/c.tot)}${c.price?` · ${money(x.s*c.price)} at ${money(c.price)}`:''}`));qa.append(tr2)}}
+  const sc2=el('div','scroll');sc2.append(qa);out.append(sc2);
+  out.append(el('div','k','Show-your-work text'));const pre=el('pre',null,work.join('\n'));out.append(pre);const cw=el('button','btn g','Copy work');cw.onclick=()=>cp(pre.textContent,cw);const rr=el('div','row');rr.append(cw);out.append(rr)}
+ calc()}
+
+/* grid of cells for Excel: same layout as the exam template */
+function ctGrid(cols,detail){const keep=r=>!(r.k==='det'&&!detail);const rows0=cols[cols.length-1].rows.map((r,i)=>({i,r})).filter(x=>keep(x.r));
+ const L=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+ const G=[[{v:''}],[{v:'Security'}]];cols.forEach(c=>{G[0].push({v:c.label},{v:''},{v:''});G[1].push({v:'Dollars Invested'},{v:'# of Shares'},{v:'% (fully diluted)'})});
+ const rowNo={};rows0.forEach((x,j)=>rowNo[x.i]=j+3);const totRow=rowNo[rows0.find(x=>x.r.k==='tot').i];
+ const counted=rows0.filter(x=>['f','iss','un','safe','pref'].includes(x.r.k));
+ rows0.forEach(({i,r})=>{const line=[{v:r.k==='gap'?'':r.n}];
+  cols.forEach((c,ci)=>{const x=c.rows[i],D=L(1+ci*3),S=L(2+ci*3),P=L(3+ci*3),R=rowNo[i];
+   if(r.k==='gap'||r.k==='hdr'){line.push({v:''},{v:''},{v:''});return}
+   if(r.k==='tot'){line.push((x.d?{v:+x.d.toFixed(2),f:`=${counted.filter(y=>c.rows[y.i].d).map(y=>D+rowNo[y.i]).join('+')}`}:{v:''}),{v:+x.s.toFixed(4),f:`=${counted.map(y=>S+rowNo[y.i]).join('+')}`},{v:1,f:`=${counted.map(y=>P+rowNo[y.i]).join('+')}`});return}
+   const iss=r.k==='iss'&&detail&&rows0.some(y=>y.r.k==='det');
+   line.push({v:x.d?x.d:''},{v:+x.s.toFixed(4),f:iss?`=${rows0.filter(y=>y.r.k==='det').map(y=>S+rowNo[y.i]).join('+')}`:undefined},{v:+(x.s/c.tot).toFixed(6),f:`=${S}${R}/${S}$${totRow}`})});
+  G.push(line)});
+ G.push([{v:''}]);
+ for(const [lab,k] of [['Price per share','price'],['Pre-money valuation','pre'],['Post-money valuation','post']]){const line=[{v:lab}];cols.forEach(c=>line.push({v:''},{v:c[k]!=null?+c[k].toFixed(6):''},{v:''}));G.push(line)}
+ return G}
 
 loadUserFiles();
 nav();render();

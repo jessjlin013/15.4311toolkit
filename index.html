@@ -270,9 +270,13 @@ const CREAD={
     const ctp=cap?(cap[3]?(/post/i.test(cap[3])?'Post':'Pre'):(/post-money (?:safe|cap)/i.test(seg)?'Post':'Pre')):'None';
     const d=seg.match(/(\d+(?:\.\d+)?)\s*%\s*discount|discount (?:of |at )?(\d+(?:\.\d+)?)\s*%/i),r=seg.match(/(\d+(?:\.\d+)?)\s*%\s*(?:\w+\s){0,3}?interest|interest (?:rate )?(?:of |at )?(\d+(?:\.\d+)?)\s*%/i);
     const y=seg.match(new RegExp('(\\d+(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')\\s*(years?|months?)','i'));let yv=0;if(y&&r){yv=CR_WN[y[1].toLowerCase()]||+y[1];if(/month/i.test(y[2]))yv/=12}
+    if(r&&!yv){const ya=t.match(new RegExp('(\\d+(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')\\s*(years?|months?)\\s*(?:ago|earlier|before|outstanding|later)|outstanding (?:for )?(\\d+(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')\\s*(years?|months?)','i'));if(ya){const n=ya[1]||ya[3],u=ya[2]||ya[4];yv=CR_WN[n.toLowerCase()]||+n;if(/month/i.test(u))yv/=12}}
     inst.push({a:crNum(m[1],m[2]),ct:ctp,cap:cap?crNum(cap[1],cap[2]):0,d:d?+(d[1]||d[2]):0,r:r?+(r[1]||r[2]):0,y:+yv.toFixed(4),ph:m[0]})})}
-  const xS=crCount(t,['(?:existing |outstanding |fully diluted )?shares (?:are|total|outstanding:?)\\s*##']);const noPoolTxt=!/pool|options?\b|esop/i.test(t),xF=crCount(t,['(?:founders?|founding team|ceo)[^.]{0,30}?(?:own|owns|hold|holds|have|has)\\s+##\\s*(?:common )?shares','##\\s*(?:founder|founders\\x27?|common) shares','(?:there are|has|have)\\s+##\\s*shares']);
-  if(noPoolTxt&&(xS||xF||(S&&S.N))){f.E=xS||xF||{v:S.N,ph:S.N.toLocaleString()+' shares'};f.U={v:0,ph:'no pool mentioned'}}
+  const xS=crCount(t,['(?:existing |outstanding |fully diluted )?shares (?:are|total|outstanding:?)\\s*##']);const xPool=crCount(t,['##\\s*(?:unissued|unallocated|available)\\s*(?:options|shares)','(?:unissued|unallocated) (?:options|pool)[^.]{0,15}?(?:of|totals?|is)?\\s*##','pool of ##\\s*(?:unissued )?(?:shares|options)','##\\s*(?:-share )?(?:shares |options )?(?:in (?:the|an?) )?(?:unissued |unallocated )?(?:option )?pool']);
+  const noPoolTxt=!/pool|options?\b|esop/i.test(t),xF=crCount(t,['(?:founders?|founding team|ceo)[^.]{0,30}?(?:own|owns|hold|holds|have|has)\\s+##\\s*(?:common )?shares','##\\s*(?:founder|founders\\x27?|common) shares','(?:there are|has|have)\\s+##\\s*shares']);
+  if(xF&&!/each/i.test(t.slice(t.indexOf(xF.ph)+xF.ph.length,t.indexOf(xF.ph)+xF.ph.length+10))===false){const nf=t.match(/\b(two|three|four|\d)\s+(?:co-?)?founders/i);if(nf){const n=CR_WN[nf[1].toLowerCase()]||+nf[1];xF.v*=n;xF.ph+=' each × '+n}}
+  if(!xS&&xF&&xPool&&!/including|of which|includes/i.test(t)){f.E={v:xF.v+xPool.v,ph:xF.ph+' + '+xPool.ph+' (founders + pool)'};f.U=xPool}
+  else if(noPoolTxt&&(xS||xF||(S&&S.N))){f.E=xS||xF||{v:S.N,ph:S.N.toLocaleString()+' shares'};f.U={v:0,ph:'no pool mentioned'}}
   else if(S&&S.N&&!xS){const gr=S.grants.reduce((a,g)=>a+g.k*g.s,0);f.E={v:S.N,ph:S.N.toLocaleString()+' shares (incl. pool)'};f.U={v:Math.max(0,Math.round(S.N*S.pool/100-gr)),ph:'unissued pool'}}
   else if(xS){f.E=xS;f.U={v:0,ph:'no pool mentioned'}}
   else{const e=crCount(t,['(?:existing |outstanding |fully diluted )?shares (?:are|total|outstanding:?|of)\\s*##','##\\s*(?:fully diluted |existing |outstanding |common )?shares']);if(e)f.E=e;f.U={v:0,ph:'no pool mentioned'}}
@@ -381,7 +385,7 @@ function calcRead(q){const t=crPrep(q);const sc={};
   const need=CALCS[k].inputs.map(x=>x[0]);const found=need.filter(x=>f[x]&&!/^(not used|no |none|ignore|failure value not given)/i.test(f[x].ph||'')).length;sc[k]={s:s+(s>0?0.35*found/Math.max(4,Math.min(need.length,8)):0),why,f}}
  const rank=Object.entries(sc).sort((a,b)=>b[1].s-a[1].s);return{rank:rank.map(([k,v])=>({k,s:+v.s.toFixed(2),why:v.why})),best:rank[0][1].s>0?rank[0][0]:null,read:Object.fromEntries(rank.map(([k,v])=>[k,v.f])),t}}
 function calcUnused(t,vals){const used=[];for(const v of Object.values(vals)){const x=typeof v==='string'?v.split(/[,\s]+/).map(Number):[+v];for(const y of x)if(isFinite(y)&&y)used.push(y,y*12,y/12,y/100,y*100,100-y)}
- const near=x=>used.some(u=>Math.abs(u-x)<=Math.max(1e-6,Math.abs(x)*0.006));const seen=new Set();return ctNums(t).filter(n=>!near(n.v)&&!seen.has(n.raw)&&seen.add(n.raw)).map(n=>n.raw)}
+ const near=x=>used.some(u=>Math.abs(u-x)<=Math.max(1e-6,Math.abs(x)*0.006));const seen=new Set();const out=ctNums(t).filter(n=>!near(n.v)&&!seen.has(n.raw)&&seen.add(n.raw)).map(n=>n.raw);for(const m of t.matchAll(new RegExp('\\b('+Object.keys(CR_WN).join('|')+')\\s+(years?|months?)\\b','gi'))){let v=CR_WN[m[1].toLowerCase()];const ok=near(v)||near(v/12)||(/month/i.test(m[2])&&near(+(v/12).toFixed(4)));if(!ok&&!seen.has(m[0])){seen.add(m[0]);out.push(m[0])}}return out}
 function calcApply(k,rd,q){const C=CALCS[k],f=rd.read[k]||{},raw={},src={},miss=[];
  for(const [key,lab,def,opts] of C.inputs){const x=f[key];if(x&&x.v!==undefined&&x.v!==null&&x.v!==''){raw[key]=String(typeof x.v==='number'?+x.v.toPrecision(10):x.v);src[key]=x.ph||''}else if(x&&x.v===''){raw[key]='';src[key]=x.ph||''}else{raw[key]=opts?def:'';miss.push(key)}}
  store.set('in_'+k,raw);const unused=calcUnused(rd.t,Object.fromEntries(Object.entries(raw).filter(([kk,v])=>!/^(ct|t|vt|mode|tt)\d?$/.test(kk))));
@@ -1281,7 +1285,7 @@ function ctGrid(cols,detail){const keep=r=>!(r.k==='det'&&!detail);const rows0=c
  for(const [lab,k] of [['Price per share','price'],['Pre-money valuation','pre'],['Post-money valuation','post']]){const line=[{v:lab}];cols.forEach(c=>line.push({v:''},{v:c[k]!=null?+c[k].toFixed(6):''},{v:''}));G.push(line)}
  return G}
 
-window.__ct={ctParse,ctRun,payParse,ctFill,ctUnused,calcRead,calcUnused,CALCS:()=>CALCS};
+window.__ct={ctParse,ctRun,payParse,ctFill,ctUnused,calcRead,calcUnused,CALCS:()=>CALCS,CREAD:()=>CREAD,crPrep};
 loadUserFiles();
 nav();render();
 }

@@ -809,6 +809,7 @@ function ctUnused(t,C){const used=ctUsed(C);const near=x=>used.some(u=>Math.abs(
 
 /* ---- question parser ---- */
 function ctParse(q){const msgs=[];const S={q,N:0,first:'',founders:[],pool:0,grants:[],events:[],detail:false};
+ {const skip=[];q=String(q).split(/\n/).filter(l=>{const r=/^\s*(?:\(?[a-z0-9]{1,2}[.)]|[-*•])\s+.*\b(?:revision|revised|revise|redo|what if|instead|alternatively|suppose|counter-?offer)\b/i.test(l);if(r)skip.push(l.trim().slice(0,70));return !r}).join('\n');if(skip.length)msgs.push('Skipped as a revision / what-if (add it by hand if you want it): '+skip.map(x=>'“'+x+'…”').join('; '))}
  let txt=q.replace(/\s+/g,' ').replace(/(\d+(?:\.\d+)?)\s*per\s?cent\b/gi,'$1%');
  const WN2={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,'a half':0.5};
  txt=txt.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)(?: and a half)?\s+(million|thousand|billion)\b/gi,(m0,w,u)=>WN2[w.toLowerCase()]+(/and a half/i.test(m0)?.5:0)+' '+u);

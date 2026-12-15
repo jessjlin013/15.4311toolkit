@@ -217,12 +217,195 @@ ltv:{name:'LTV / CAC',sub:'Strava 2010: $190 simple, $125 discounted at 15%.',
   return{res:[['Contribution m',money(m)],['Weak LTV (ARPA ÷ churn)',money(v.arpa/ch)],['Simple LTV (m ÷ churn)',money(m/ch)],['DCF LTV end-of-year',n>=1+d?'∞':money(end)],['DCF LTV start-of-year',n>=1+d?'∞':money(st)],['LTV/CAC simple / DCF start',x2(m/ch/v.cac)+' / '+x2(st/v.cac)],['Payback (months)',(v.cac/(m/12)).toFixed(1)]],work:['~3x healthy; >5x usually under-investing; <1 destroys value. Payback = CAC ÷ monthly contribution.'],checks:[]}}},
 };
 let calcSel=store.get('calc','priced');
-function Calc(m){const sel=el('div','sel');for(const [k,c] of Object.entries(CALCS)){const b=el('button',k===calcSel?'on':'',c.name);b.onclick=()=>{calcSel=k;store.set('calc',k);render()};sel.append(b)}m.append(sel);
+/* ================= CALCULATOR READER: question -> calculator + inputs ================= */
+const CR_U='(billion|bn|b|million|mil|mm|m|thousand|k)?';
+function crNum(n,u){let v=parseFloat(String(n).replace(/,/g,''));u=(u||'').toLowerCase();if(/^(billion|bn|b)$/.test(u))v*=1e9;else if(/^(million|mil|mm|m)$/.test(u))v*=1e6;else if(/^(thousand|k)$/.test(u))v*=1e3;return v}
+const CR_M=new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b','i');
+const CR_WN={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20};
+function crPrep(q){return String(q).replace(/\s+/g,' ').replace(/(\d)\s*percent\b/gi,'$1%').replace(/\bone[- ]third\b/gi,'33.3333%').replace(/\b(a|one)[- ]half\b/gi,'50%').replace(/\b(a|one)[- ]quarter\b/gi,'25%')}
+/* find a money amount: patterns are regex sources containing the token $$ where the amount sits */
+function crMoney(t,pats){for(const p of pats){const re=new RegExp(p.replace('$$','\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b'),'gi');let m;while((m=re.exec(t))){const k=m.findIndex((x,i)=>i>0&&x!==undefined&&/^[\d,]*\.?\d+$/.test(x));if(k<1)continue;const after=t.slice(m.index+m[0].length,m.index+m[0].length+14);if(/^\s*(per|a|\/)\s*share/i.test(after)&&!/share/i.test(p))continue;return{v:crNum(m[k],m[k+1]),ph:m[0]}}}return null}
+function crPct(t,pats){for(const p of pats){const re=new RegExp(p.replace('%%','(\\d+(?:\\.\\d+)?)\\s*%'),'i');const m=t.match(re);if(m){const k=m.findIndex((x,i)=>i>0&&x!==undefined&&/^\d+(\.\d+)?$/.test(x));if(k>0)return{v:+m[k],ph:m[0]}}}return null}
+function crCount(t,pats){for(const p of pats){const re=new RegExp(p.replace('##','(\\d[\\d,]*(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')(?:\\s*(million|m)\\b)?'),'i');const m=t.match(re);if(m){const k=m.findIndex((x,i)=>i>0&&x!==undefined&&(/^\d/.test(x)||CR_WN[x.toLowerCase()]));if(k>0){let v=CR_WN[m[k].toLowerCase()]||parseFloat(m[k].replace(/,/g,''));if(m[k+1]&&/^m/i.test(m[k+1]))v*=1e6;return{v,ph:m[0]}}}}return null}
+function crYears(t,pats){for(const p of pats){const re=new RegExp(p.replace('YY','(\\d+(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')\\s*(years?|yrs?|months?)'),'i');const m=t.match(re);if(m){const k=m.findIndex((x,i)=>i>0&&x!==undefined&&(/^\d/.test(x)||CR_WN[x.toLowerCase()]));if(k>0){let v=CR_WN[m[k].toLowerCase()]||+m[k];if(/^month/i.test(m[k+1]||''))v=v/12;return{v:+v.toFixed(4),ph:m[0]}}}}return null}
+/* round: investment + valuation */
+function crRound(t){const r={};
+ const inv=crMoney(t,['%\\s*(?:of (?:the )?(?:company|firm|business|equity))?\\s*for\\s+$$','(?:term sheet|offer|deal|round)\\s+for\\s+$$','\\bfor\\s+$$\\s+at\\s+an?\\s+\\$','(?:invests?|investing|investment of|raises?|raising|puts? in|offers? to invest|offers?|will invest|round of|provides?|writes?|commits?)\\s+(?:an? )?(?:additional |new |further )?$$','$$\\s*(?:investment|series [a-f]|seed round|round|cheque|check)','(?:series [a-f]|round|seed|financing)\\s+(?:is|was|of|raises?|for|investment of)\\s+(?:an? )?$$','(?:puts?|put)\\s+$$','on an?\\s+$$\\s*(?:check|cheque|investment)','$$\\s*(?:check|cheque)','$$\\s+(?:in|into) (?:the company|exchange|convertible preferred|preferred|series)','(?:for|buy|buys|purchase)\\s+$$\\s+of']);if(inv)r.I=inv;
+ const vp=t.match(new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\s*(pre|post)[- ]?money','i'))||t.match(new RegExp('(pre|post)[- ]?money (?:valuation )?(?:of |is |at |=\\s*)?\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b','i'))||t.match(new RegExp('valu(?:es|ing|ation of|ed at)[^$.]{0,25}?\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\s*(pre|post)?','i'));
+ if(vp){let num,unit,kind;if(/^(pre|post)$/i.test(vp[1])){kind=vp[1];num=vp[2];unit=vp[3]}else{num=vp[1];unit=vp[2];kind=vp[3]||'pre'}r.val={v:crNum(num,unit),ph:vp[0]};r.vt={v:/post/i.test(kind)?'Post':'Pre',ph:vp[0]}}
+ else{const ps=crPct(t,['for %%(?: of)?(?: the)? (?:company|firm|equity|business|stake)','(?:buys?|takes?|gets?|acquires?|purchases?|receives?)\\s+%%','%% (?:stake|of the company)']);if(ps){r.val=ps;r.vt={v:'% sold',ph:ps.ph}}}
+ return r}
+function crPool(t){const p=crPct(t,['pool[^.%]{0,60}?(?:to|of|equal to|at|be|is)\\s*%%','%%\\s*(?:new |unissued |unallocated |available |employee )*(?:option |stock option |esop )?pool']);return p}
+/* ------- per-calculator readers: return {f:{key:{v,ph}}} ------- */
+const CREAD={
+ priced(t){const f={},r=crRound(t);if(r.I)f.I=r.I;if(r.val){f.val=r.val;f.vt={v:r.vt.v==='% sold'?'Post':r.vt.v,ph:r.vt.ph};if(r.vt.v==='% sold'&&r.I){f.val={v:r.I.v/(r.val.v/100),ph:r.val.ph+' → post = I ÷ %'}}}
+  const pl=crPool(t);if(pl)f.p=pl;
+  const xE=crCount(t,['(?:founders?|founding team|ceo|founder)[^.]{0,30}?(?:own|owns|hold|holds|have|has)\\s+##\\s*(?:common )?shares','(?:founders?)[^.]{0,40}?(?:with|own|owns|hold|holds|have)[^.]{0,20}?##\\s*shares','##\\s*(?:founder|founders\\x27?|common) shares']),xU0=crCount(t,['##\\s*(?:unissued|unallocated)\\s*(?:options|shares)','(?:unissued|unallocated)[^.]{0,20}?(?:option )?(?:pool )?(?:of )?##\\s*(?:shares|options)?','##\\s*(?:-share )?(?:shares? )?(?:in (?:the|an?) )?(?:unissued|unallocated) (?:option )?pool','pool (?:is|of|has|holds) ##\\s*(?:unissued )?(?:shares|options)']);let xU=xU0;
+  if(xE){const after=t.slice(t.indexOf(xE.ph)+xE.ph.length,t.indexOf(xE.ph)+xE.ph.length+12);const nf=t.match(new RegExp('\\b(two|three|four|five|\\d)\\s+(?:co-?)?founders','i'));if(/^\s*each/i.test(after)&&nf){const n=CR_WN[nf[1].toLowerCase()]||+nf[1];xE.v*=n;xE.ph+=' each × '+n}}
+  if(!xU&&/no (?:existing |current )?(?:option )?pool|no options|no pool today/i.test(t))xU={v:0,ph:'no existing pool'};
+  if(xE)f.E=xE;if(xU)f.U=xU;
+  try{const{S}=ctParse(t);if(S.N&&!(xE&&xU)){const fs=S.founders.reduce((a,x)=>a+x.p,0),gr=S.grants.reduce((a,g)=>a+g.k*g.s,0);if(!xE)f.E={v:Math.round(S.N*fs/100+gr),ph:'founders '+fs.toFixed(1)+'% of '+S.N.toLocaleString()+' shares'+(gr?' + '+gr.toLocaleString()+' granted options':'')};if(!xU)f.U={v:Math.max(0,Math.round(S.N*S.pool/100-gr)),ph:'pool '+S.pool+'% of '+S.N.toLocaleString()+(gr?' − granted':'')};if(S.founders[0])f.H={v:Math.round(S.N*S.founders[0].p/100),ph:S.founders[0].n+"'s shares"};
+   if(!f.p){const ev=S.events.find(e=>e.t==='round'&&e.pm==='unissued');if(ev)f.p={v:ev.p,ph:'pool target '+ev.p+'%'}}}}catch(e){}
+  if(!f.E){const fs=crCount(t,['(?:founders?|founding team)[^.]{0,30}?(?:own|owns|hold|holds|have|has)\\s+##\\s*shares','##\\s*shares[^.]{0,30}(?:founders|outstanding|issued)']);if(fs)f.E=fs}
+  if(xE&&!f.U&&/no (?:existing |current )?(?:option )?pool|no options|no pool today/i.test(t))f.U={v:0,ph:'no pool'};
+  if(!f.U){const u=crCount(t,['##\\s*(?:unissued|unallocated|available)\\s*(?:options|shares)','(?:unissued|unallocated) (?:pool|options)[^.]{0,20}?(?:of|has|holds)?\\s*##']);if(u)f.U=u;else if(f.E&&/no (option )?pool|no options/i.test(t))f.U={v:0,ph:'no pool'}}
+  if(/pool[^.]{0,40}(?:post-money|after the (?:round|investment|money))[^.]{0,30}(?:created|added) (?:after|post)/i.test(t))f.mode={v:'Post-money',ph:'pool added after the money'};else if(f.p)f.mode={v:'Pre-money',ph:'pool in the pre-money (course default)'};
+  if(!f.p&&f.I)f.p={v:0,ph:'no pool target mentioned'};
+  return f},
+ dilute(t){const f={},r=crRound(t);if(r.I)f.I=r.I;if(r.val){if(r.vt.v==='Pre')f.pre=r.val;else if(r.vt.v==='Post'&&r.I)f.pre={v:r.val.v-r.I.v,ph:r.val.ph+' − investment'};else if(r.I)f.pre={v:r.I.v/(r.val.v/100)-r.I.v,ph:r.val.ph}}
+  const h=crPct(t,['(?:owns?|holds?|has|keeps?|with)\\s+%%(?! (?:pool|discount))','%%\\s*(?:stake|ownership|of the (?:company|firm))[^.]{0,30}before']);if(h)f.h=h;
+  const m=crPool(t);f.m=m||{v:0,ph:'no new pool'};return f},
+ grant(t){const f={},r=crRound(t);if(r.I)f.I=r.I;if(r.val){if(r.vt.v==='Pre'){f.pre=r.val;if(r.I)f.post={v:r.val.v+r.I.v,ph:'pre + investment'}}else if(r.vt.v==='Post'){f.post=r.val;if(r.I)f.pre={v:r.val.v-r.I.v,ph:'post − investment'}}}
+  const k=crCount(t,['##\\s*(?:new |early |current |existing )?(?:employees|engineers|hires|staff|people|workers)','(?:each of (?:the|its|their) )##']);if(k)f.k=k;
+  const e=crCount(t,['##\\s*(?:options|shares)\\s*each','each (?:has|holds|have|hold|got|received|was granted)\\s*##','##\\s*(?:options|shares)\\s*(?:apiece)']);if(e)f.e=e;
+  const tt=crPct(t,['%%\\s*each','each[^.]{0,40}?(?:to )?(?:own|hold|have|get)\\s*%%','%%\\s*(?:of the company )?(?:after|post)[^.]{0,20}each']);if(tt)f.t=tt;
+  const pl=crPool(t);f.p=pl||{v:0,ph:'no pool target mentioned'};
+  try{const{S}=ctParse(t);if(S.N){const fs=S.founders.reduce((a,x)=>a+x.p,0),gr=S.grants.reduce((a,g)=>a+g.k*g.s,0);f.E={v:Math.round(S.N*fs/100+gr),ph:'founders + granted options'}}}catch(e){}
+  return f},
+ safe(t){const f={};let S=null;try{S=ctParse(t).S}catch(e){}
+  const inst=[];{const re=new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b(?:\\s+\\w+){0,4}?\\s+(?:post-money |pre-money )?(safes?|convertible (?:promissory )?notes?|notes?)\\b','gi');let m;const hits=[];while((m=re.exec(t)))hits.push(m);
+   if(hits.length<2&&/\bsafes|\bnotes\b|two (?:safes|notes)/i.test(t)){const re2=new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b\\s+(?:\\w+\\s){0,2}?(?:at|with) an?\\s+\\$\\s*[\\d,.]+\\s*\\w*\\s*(?:pre|post)?[- ]?(?:money )?(?:valuation )?cap','gi');let m2;const h2=[];while((m2=re2.exec(t)))h2.push(m2);if(h2.length>hits.length){hits.length=0;hits.push(...h2)}}
+   hits.forEach((m,i)=>{const end=i+1<hits.length?hits[i+1].index:Math.min(t.length,m.index+260);let seg=t.slice(m.index,end);const sa=seg.search(/series [a-f]\b|priced round|equity round/i);if(sa>20)seg=seg.slice(0,sa);
+    const cap=seg.match(new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\s*(pre|post)?[- ]?(?:money)?\\s*(?:valuation )?cap','i'))||seg.match(new RegExp('cap(?:ped)?[^$.]{0,30}?\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b(?:\\s*\\(?(pre|post))?','i'));
+    const ctp=cap?(cap[3]?(/post/i.test(cap[3])?'Post':'Pre'):(/post-money (?:safe|cap)/i.test(seg)?'Post':'Pre')):'None';
+    const d=seg.match(/(\d+(?:\.\d+)?)\s*%\s*discount|discount (?:of |at )?(\d+(?:\.\d+)?)\s*%/i),r=seg.match(/(\d+(?:\.\d+)?)\s*%\s*(?:\w+\s){0,3}?interest|interest (?:rate )?(?:of |at )?(\d+(?:\.\d+)?)\s*%/i);
+    const y=seg.match(new RegExp('(\\d+(?:\\.\\d+)?|'+Object.keys(CR_WN).join('|')+')\\s*(years?|months?)','i'));let yv=0;if(y&&r){yv=CR_WN[y[1].toLowerCase()]||+y[1];if(/month/i.test(y[2]))yv/=12}
+    inst.push({a:crNum(m[1],m[2]),ct:ctp,cap:cap?crNum(cap[1],cap[2]):0,d:d?+(d[1]||d[2]):0,r:r?+(r[1]||r[2]):0,y:+yv.toFixed(4),ph:m[0]})})}
+  const xS=crCount(t,['(?:existing |outstanding |fully diluted )?shares (?:are|total|outstanding:?)\\s*##']);const noPoolTxt=!/pool|options?\b|esop/i.test(t),xF=crCount(t,['(?:founders?|founding team|ceo)[^.]{0,30}?(?:own|owns|hold|holds|have|has)\\s+##\\s*(?:common )?shares','##\\s*(?:founder|founders\\x27?|common) shares','(?:there are|has|have)\\s+##\\s*shares']);
+  if(noPoolTxt&&(xS||xF||(S&&S.N))){f.E=xS||xF||{v:S.N,ph:S.N.toLocaleString()+' shares'};f.U={v:0,ph:'no pool mentioned'}}
+  else if(S&&S.N&&!xS){const gr=S.grants.reduce((a,g)=>a+g.k*g.s,0);f.E={v:S.N,ph:S.N.toLocaleString()+' shares (incl. pool)'};f.U={v:Math.max(0,Math.round(S.N*S.pool/100-gr)),ph:'unissued pool'}}
+  else if(xS){f.E=xS;f.U={v:0,ph:'no pool mentioned'}}
+  else{const e=crCount(t,['(?:existing |outstanding |fully diluted )?shares (?:are|total|outstanding:?|of)\\s*##','##\\s*(?:fully diluted |existing |outstanding |common )?shares']);if(e)f.E=e;f.U={v:0,ph:'no pool mentioned'}}
+  const safes=inst.length?inst.slice(0,3):(S?S.events.filter(e=>e.t==='safe').slice(0,3):[]);
+  safes.forEach((x,i)=>{const j=i+1,ph=x.ph||x.n||('instrument '+j);f['a'+j]={v:x.a,ph};f['r'+j]={v:x.r||0,ph};f['y'+j]={v:x.y||0,ph};f['ct'+j]={v:x.ct||'None',ph};f['c'+j]={v:x.cap||0,ph};f['d'+j]={v:x.d||0,ph}});
+  for(let j=safes.length+1;j<=3;j++){f['a'+j]={v:0,ph:'not used'};f['r'+j]={v:0,ph:'not used'};f['y'+j]={v:0,ph:'not used'};f['c'+j]={v:0,ph:'not used'};f['d'+j]={v:0,ph:'not used'}}
+  const tc=t.replace(new RegExp('\\$\\s*[\\d,]*\\.?\\d+\\s*'+CR_U+'\\s*(?:pre|post)?[- ]?(?:money)?\\s*(?:valuation )?cap','gi'),' CAP ').replace(/cap(?:ped)? (?:at|of)\s*\$\s*[\d,.]+\s*\w*/gi,' CAP ');const sa=tc.split(/(?<=[.;])\s+/).filter(x=>/series [a-f]\b|priced round|equity round|\bround\b/i.test(x)).map(x=>{const k=x.search(/series [a-f]\b|priced round|equity round|\bround\b/i);return x.slice(Math.max(0,k-25))}).join(' ');const r2=sa?crRound(sa):{};
+  const rd=!(r2.I&&r2.val)&&S&&S.events.find(e=>e.t==='round');if(r2.I&&r2.val){f.I=r2.I;f.val=r2.val.v!=null&&r2.vt.v==='% sold'?r2.val:r2.val;f.vt=r2.vt;f.p=crPool(sa)||{v:0,ph:'no pool target'}}else if(rd){f.I={v:rd.I,ph:rd.n||'Series A'};f.vt={v:rd.vt==='Pct'?'% sold':rd.vt,ph:'Series A'};f.val={v:rd.val,ph:'Series A valuation'};f.p={v:rd.pm==='unissued'?rd.p:0,ph:rd.pm==='unissued'?'pool target':'no pool target'}}
+  else{const r=crRound(t);if(r.I){f.I=r.I;if(r.val){f.val=r.val;f.vt=r.vt}}f.p=crPool(t)||{v:0,ph:'no pool target'}}
+  const ex=crMoney(t,['(?:sold|acquired|sale)[^.$]{0,40}?(?:for|at|of)\\s+$$']);f.exit=ex&&/before|prior to|instead of/i.test(t)?ex:{v:0,ph:'no sale before the Series A'};
+  return f},
+ vc(t){const f={};const inv=crMoney(t,['(?:needs?|requires?|seeks?|is raising|wants? to raise)\\s+(?:an? )?$$','return on (?:its |an? |the )?(?:investment of )?$$','(?:invests?|investing|investment of|raise|raises|raising|asks? (?:you )?for|puts? in|puts?)\\s+(?:an? )?$$','on an?\\s+$$\\s*(?:check|cheque|investment)','(?<!years? |exit |sale |sold )for\\s+$$(?!\\s*(?:exit|sale))','$$\\s*(?:investment|series [a-f]|seed|round)']);if(inv)f.I=inv;
+  let ex=crMoney(t,['(?:ipo|go(?:es)? public|listing|list)[^.$]{0,30}?(?:at|for|of)\\s+(?:an? )?$$','exit (?:value |valuation )?(?:of |is |at |=\\s*)?$$','(?:exit|sell|sale|acquired)[^.$]{0,35}?(?:at|for|of)\\s+$$','(?:sold|acquired|sell)[^.$]{0,25}?(?:for|at)\\s+$$','worth\\s+$$\\s*(?:at exit|in \\d|when|after)','$$\\s*exit']);
+  if(!ex){const met=crMoney(t,['(?:revenue|sales|earnings|ebit|ebitda|net income|profit|arr)[^.$]{0,50}?(?:of|reach|reaches|=|be|will be|at|is|to)\\s*$$']),mul=t.match(/(\d+(?:\.\d+)?)\s*(?:x|×|times)(?:\s*(?:revenue|sales|earnings|ebit|ebitda|p\/e|arr|multiple))?/i)||t.match(/(?:multiple|p\/e|ev\/\w+)[^.\d]{0,20}(\d+(?:\.\d+)?)/i);
+   if(met&&mul)ex={v:met.v*+mul[1],ph:met.ph+' × '+mul[0]}}
+  if(ex)f.exit=ex;
+  const T=crYears(t,['(?:in|after|within|exit in|over|horizon of)\\s+YY','YY\\s*(?:from now|to exit|until exit|horizon)','(?:year)\\s+(\\d+)']);if(T)f.T=T;else{const y=t.match(/\byear\s+(\d+)\b/i);if(y)f.T={v:+y[1],ph:y[0]}}
+  const mo=t.match(/(\d+(?:\.\d+)?)\s*x\s*(?:return|multiple|moic|cash.on.cash|its money|on (?:its|the|their) (?:money|investment))/i);
+  const r=crPct(t,['(?:target|required|hurdle|desired)\\s*(?:annual )?(?:rate of )?(?:return|irr)[^.%]{0,15}?%%','%%\\s*(?:annual |per year |a year )?(?:target |required )?(?:return|irr|discount rate|hurdle)','discount(?:s|ing)? (?:at|rate of)\\s*%%']);
+  if(r){f.tt={v:'IRR',ph:r.ph};f.r=r}else if(mo){f.tt={v:'MOIC',ph:mo[0]};f.r={v:+mo[1],ph:mo[0]}}
+  const n0=crCount(t,['##\\s*(?:shares|founder shares)(?: outstanding)?']);if(n0)f.N0=n0;
+  const xd0=crPct(t,['%%\\s*(?:option )?pool[^.]{0,40}?(?:before|at|by) (?:the )?exit','(?:before|at|by) (?:the )?exit[^.%]{0,30}%%']);let m=crPool(t);if(m&&xd0&&m.v===xd0.v)m=null;f.m=m||{v:0,ph:'no pool this round'};
+  const lr=[...t.matchAll(/(?:later|future|subsequent|next|series [b-f])[^.]{0,60}?(?:take|sell|sells|dilut\w*|buy|buys|gives? up)[^.%]{0,25}?(\d+(?:\.\d+)?)\s*%/gi)];const cnt=t.match(/(one|two|three|four|\d) (?:more |later |future |additional )?rounds?/i);
+  if(lr.length){let L=lr.map(x=>x[1]);if(L.length===1&&cnt){const n=CR_WN[cnt[1].toLowerCase()]||+cnt[1];L=Array(n).fill(L[0])}f.later={v:L.join(', '),ph:lr.map(x=>x[0]).join(' / ')}}else f.later={v:'',ph:'no later rounds mentioned'};
+  f.xd=xd0||{v:0,ph:'none'};
+  const of=crMoney(t,['(?:offers?|proposes?|asks?)[^.$]{0,40}?$$\\s*pre-?money','$$\\s*pre-?money']);f.offer=of||{v:0,ph:'no offered price to check'};
+  return f},
+ returns(t){const f={};const inv=crMoney(t,['(?:invests?|invested|investment of|puts?|put)\\s+$$','(?<!years? |exit |sale |sold )for\\s+$$(?!\\s*(?:exit|sale))','$$\\s*(?:investment|at a)']);if(inv)f.I=inv;
+  const r=crRound(t);const own=crPct(t,['(?:own|owns|ownership of|for|stake of|holds?)\\s+%%']);if(own)f.own=own;else if(r.I&&r.val&&r.vt.v==='Post')f.own={v:+(r.I.v/r.val.v*100).toFixed(4),ph:'investment ÷ post-money'};else if(r.I&&r.val&&r.vt.v==='Pre')f.own={v:+(r.I.v/(r.val.v+r.I.v)*100).toFixed(4),ph:'investment ÷ (pre + investment)'};
+  const d=crPct(t,['(?:each|every|future|later|subsequent)[^.%]{0,60}?(?:take|sell|dilut\\w*|buy)[^.%]{0,15}?%%','%%\\s*(?:of the (?:firm|company) )?(?:in|per|each) (?:future |later )?round']);if(d)f.d=d;
+  const lp=t.match(/(\d(?:\.\d+)?)\s*x\s*(?:liquidation )?pref/i);f.pref=lp&&f.I?{v:+lp[1]*f.I.v,ph:lp[0]}:{v:0,ph:'ignore preference'};
+  const hm=t.match(/(?:moic|multiple(?: of invested capital)?)[^.]{0,40}?(?:more than|above|at least|>|exceeds?|of)\s*(\d+(?:\.\d+)?)\s*x/i)||t.match(/(\d+(?:\.\d+)?)\s*x\s*(?:moic|multiple)/i);if(hm)f.hm={v:+hm[1],ph:hm[0]};
+  const hi=crPct(t,['irr[^.%]{0,30}?(?:more than|above|at least|>|exceeds?|of)\\s*%%','%%\\s*irr']);if(hi)f.hi=hi;
+  /* scenarios: sentences with an exit (x ARR or $) */
+  const sc=[];const sents=t.split(/(?<=[.;])\s+/);const arr=crMoney(t,['(?:\\$?[\\d.]+\\s*[mk]?)?\\s*(?:in )?(?:mrr|arr)[^.]{0,20}?$$','$$\\s*(?:in |of )?(?:mrr|arr)']);let base=arr?arr.v*(/mrr/i.test(arr.ph)?12:1):null;
+  const every=t.match(/(\d+)\s*months? after (?:the|each)/i);const gap=every?+every[1]/12:null;
+  for(const s of sents){const mx=s.match(/(\d+(?:\.\d+)?)\s*x\s*(arr|revenue|mrr)/i),$x=s.match(CR_M);if(!(mx||/\b(sell|sold|exit|acquir)/i.test(s)))continue;const ex=mx&&base?+mx[1]*base:($x&&/exit|sell|sold|acquir/i.test(s)?crNum($x[1],$x[2]):null);if(!ex)continue;
+   const rn=s.match(/after the ([a-f])\b/i)||s.match(/18 months after the ([a-f])\b/i);const nR=rn?' abc'.indexOf(rn[1].toLowerCase()):(/after the c\b/i.test(s)?3:/after the b\b/i.test(s)?2:1);const yrs=gap?(nR+(/(\d+) months after the c/i.test(s)?1:0))*gap:null;sc.push([null,nR,yrs,ex,s])}
+  if(!sc.length){const ex=crMoney(t,['(?:exit|sale|sold|acquired)[^.$]{0,30}?(?:is|of|at|for)\\s+$$']),yy=crYears(t,['(?:in|after)\\s+YY']),nr=t.match(/(one|two|three|four|\d) (?:more |later |future |additional )?rounds?/i);if(ex&&yy)sc.push([100,nr?(CR_WN[nr[1].toLowerCase()]||+nr[1]):0,yy.v,ex.v,ex.ph+' / '+yy.ph+(nr?' / '+nr[0]:'')])}
+  if(sc.length){const p=+(100/sc.length).toFixed(2);sc.slice(0,4).forEach((x,i)=>{f['s'+(i+1)]={v:`${p}, ${x[1]}, ${x[2]??'?'}, ${x[3]}`,ph:x[4].slice(0,90)}})}
+  return f},
+ anti(t){const f={};const fs=crCount(t,['(?:founders?(?: and| \\+|,)? (?:esop|employees|option pool|pool)?|common)[^.]{0,30}?(?:own|owns|hold|holds|have|has)?\\s*##\\s*shares','##\\s*(?:founder|common|founders? and esop) shares']);if(fs)f.F=fs;
+  const A=crMoney(t,['for\\s+$$\\s*(?:of|in) (?:series a )?(?:convertible )?preferred','series a[^.$]{0,40}?(?:invested|invests|raised|paid|bought)\\s+$$','$$\\s*(?:series a|in the series a|of series a)','(?:invested|invests)\\s+$$[^.]{0,40}(?:at|for)\\s*\\$\\s*[\\d.]+\\s*(?:per|a|/)\\s*share']);if(A)f.A=A;
+  const ocp=t.match(/(?:series a|original|first)[^.$]{0,50}?\$\s*([\d.]+)\s*(?:per|a|\/)\s*share/i)||t.match(/at \$\s*([\d.]+)\s*(?:per|a|\/)\s*share/i);if(ocp)f.ocp={v:+ocp[1],ph:ocp[0]};
+  const all=[...t.matchAll(/\$\s*([\d.]+)\s*(?:per|a|\/)\s*share/gi)];const np=all.length>1?all[all.length-1]:null;
+  const npre=crMoney(t,['(?:series b|new round|down round)[^.$]{0,40}?$$\\s*pre-?money','$$\\s*pre-?money']);
+  if(np&&(!ocp||np.index!==ocp.index)){f.mode={v:'Price',ph:np[0]};f.val={v:+np[1],ph:np[0]}}else if(npre){f.mode={v:'Pre-money',ph:npre.ph};f.val=npre}
+  const nw=crMoney(t,['(?:series [b-f]|new round|down round|rescue round|bridge|new investors?)[^.$]{0,40}?(?:raises?|invests?|of|brings? in|puts? in|would be|will be|is)\\s+$$','(?:raises?|raising)\\s+$$[^.]{0,30}(?:at|for)']);if(nw)f.nw=nw;
+  const O=crCount(t,['##\\s*(?:other|additional) (?:unprotected )?shares']);f.O=O||{v:0,ph:'no other unprotected shares'};
+  return f},
+ wf(t){const f={};const V=crMoney(t,['(?:sold|sells|acquir\\w*|sale|exit|acquisition|buys?|bought|purchas\\w*)(?: (?:the company|it|the startup|the firm))?[^.$]{0,30}?(?:for|at|of|price of|value of)\\s+$$','$$\\s*(?:sale|exit|acquisition)']);if(V)f.V=V;
+  const C=crCount(t,['##\\s*(?:common|founder|founders\\x27?) shares','(?:founders?|common)[^.]{0,25}?(?:own|owns|hold|holds|have)\\s+##\\s*(?:common )?shares']);if(C){f.C=C;f.F=C}
+  const sents=t.split(/(?<=[.;])\s+/);const cl=[];
+  for(const s of sents){if(!/prefer|series [a-f]|invest|participat/i.test(s))continue;const ms=[...s.matchAll(new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b','gi'))].filter(m=>!/(sold|sale|exit|acquir)\w*\s*(for|at|of|price)?\s*$/i.test(s.slice(Math.max(0,m.index-30),m.index))&&!/^\s*(sale|exit|acquisition)/i.test(s.slice(m.index+m[0].length,m.index+m[0].length+15)));
+   for(const m of ms.slice(0,2)){const I=crNum(m[1],m[2]);const seg=s.slice(m.index,m.index+160);if(cl.some(c=>c.I===I&&c.s===s))continue;
+    const sh=seg.match(/([\d,]{5,}|\d+(?:\.\d+)?\s*million)\s*(?:preferred )?shares/i),pc=seg.match(/(\d+(?:\.\d+)?)\s*%/),mu=seg.match(/(\d+(?:\.\d+)?)\s*x/i),cap=seg.match(/cap(?:ped)?[^.]{0,15}?(\d+(?:\.\d+)?)\s*x/i);
+    const part=/participating/i.test(seg)&&!/non-?participating/i.test(seg);const nm=(s.match(/series [a-f]/i)||[''])[0];
+    cl.push({s,I,sh:sh?crNum(sh[1].replace(/\s*million/i,''),/million/i.test(sh[1])?'m':''):null,pc:pc?+pc[1]:null,mu:mu&&!cap?+mu[1]:1,t:part?(cap?'Participating capped':'Participating'):'Non-participating',k:cap?+cap[1]:0,senior:/senior|ahead of|first/i.test(s),pari:/pari passu|equal(ly)?|pooled/i.test(t),nm,ph:(nm?nm+': ':'')+m[0]})}}
+  const tot=f.C&&cl.every(c=>c.pc!=null)&&cl.length?f.C.v/(1-cl.reduce((a,c)=>a+c.pc/100,0)):null;
+  cl.slice(0,4).forEach((c,i)=>{const j=i+1;f['I'+j]={v:c.I,ph:c.ph};f['n'+j]=c.sh?{v:c.sh,ph:c.sh.toLocaleString()+' shares'}:(tot&&c.pc!=null?{v:Math.round(tot*c.pc/100),ph:c.pc+'% of '+Math.round(tot).toLocaleString()+' total'}:undefined);if(!f['n'+j])delete f['n'+j];f['m'+j]={v:c.mu,ph:c.mu+'x'};f['t'+j]={v:c.t,ph:c.t};f['k'+j]={v:c.k,ph:c.k?c.k+'x cap':'no cap'};f['r'+j]={v:c.pari?1:(c.senior?1:2),ph:c.pari?'pari passu':(c.senior?'senior':'junior')}});
+  if(cl.length&&!cl.some(c=>c.senior)&&!cl[0].pari)cl.forEach((c,i)=>{f['r'+(i+1)]={v:1,ph:'no seniority stated: pari passu'}});
+  else if(cl.some(c=>c.senior)&&cl.length>1){/* latest/senior class first */}
+  for(let j=cl.length+1;j<=4;j++){f['t'+j]={v:'Not used',ph:'not used'};f['n'+j]={v:0,ph:'not used'};f['I'+j]={v:0,ph:'not used'}}
+  return f},
+ stage(t){const f={};
+  const I1=crMoney(t,['$$\\s*(?:[\\w-]+\\s){0,3}?(?:study|trial|test|pilot|experiment|prototype)','(?:invest|spend|costs?|requires?|needs?)\\s+$$\\s*(?:to|for|in)\\s*(?:test|pilot|run|build|prototype|the first|stage 1|one market|an? experiment|a trial)','(?:test|pilot|experiment|stage 1|first stage|trial)[^.$]{0,40}?(?:costs?|of|for|requires?|needs?)\\s+$$','$$\\s*(?:pilot|test|experiment|first stage|stage 1)']);if(I1)f.I1=I1;
+  const I2=crMoney(t,['(?:costs?|needs?|requires?|takes?)\\s+(?:another\\s+)?$$\\s*(?:more|additional|further)','$$\\s*(?:more|additional|further)\\s*(?:is |will be )?(?:needed|required)','(?:then|a further|another|additional|later)\\s+(?:a further |another )?$$','(?:commerciali[sz]ation|stage 2|second stage|full launch|scale|then|another|launch|roll[- ]?out)[^.$]{0,50}?(?:requires?|needs?|costs?|of|invest)\\s+(?:a further |another )?$$','(?:requires?|needs?|invest)\\s+(?:a further |another )?$$\\s*(?:more |to commerciali[sz]e|to launch|to scale|for (?:the )?(?:full|global|commercial))']);if(I2)f.I2=I2;
+  const p1=crPct(t,['%%\\s*(?:chance|probability|likely|odds)[^.]{0,40}?(?:good|positive|success(?:ful)? (?:test|pilot)|works? in the test|news)','(?:good|positive) (?:news|result|outcome)[^.%]{0,40}?%%','(?:test|pilot) (?:succeeds|works)[^.%]{0,20}?%%','(?:positive|good|works|succeeds)[^.%]{0,30}?%%']);if(p1)f.p1=p1;
+  const p2=crPct(t,['(?:after|given|with|if) (?:good|positive)[^.%]{0,60}?%%','%%\\s*(?:chance|probability)[^.]{0,30}?(?:of (?:working|success) (?:globally|overall|after|if)|of succeeding)','success (?:is |becomes )?%%\\s*likely']);if(p2&&(!p1||p2.ph!==p1.ph))f.p2=p2;
+  if(!f.p2){const any=[...t.matchAll(/(\d+(?:\.\d+)?)\s*%\s*(?:chance|probability)/gi)];if(any.length>=2&&f.p1)f.p2={v:+any[1][1],ph:any[1][0]}}
+  const Vs=crMoney(t,['worth\\s+$$','(?:success|succeeds|works)[^.$]{0,30}?(?:worth|value of|valued at|exit (?:of|at))\\s+$$','value (?:of|if success)\\s+$$']);if(Vs)f.Vs=Vs;
+  const Vf=crMoney(t,['(?:fail\\w*|otherwise|negative)[^.$]{0,30}?(?:worth|value of|still)\\s+$$']);f.Vf=Vf||{v:0,ph:/worth (?:zero|nothing)|zero otherwise|nothing otherwise/i.test(t)?'worth zero if it fails':'failure value not given: 0'};
+  const t1=crYears(t,['(?:test|pilot|stage 1|first stage)[^.]{0,40}?(?:takes?|lasts?|in|over)\\s+YY','YY\\s*(?:later|after the (?:test|pilot))']);if(t1)f.t1=t1;
+  const t2=crYears(t,['(?:stage 2|second stage|commerciali[sz]ation|exit)[^.]{0,40}?(?:takes?|lasts?|in|after)\\s+(?:another\\s+)?YY']);if(t2)f.t2=t2;
+  return f},
+ implied(t){const f={};const pres=[...t.matchAll(new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\s*pre(?:-?money)?\\b|pre-?money[^.$]{0,30}?\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b','gi'))].map(m=>({v:m[1]?crNum(m[1],m[2]):crNum(m[3],m[4]),ph:m[0],i:m.index}));
+  const invs=[...t.matchAll(new RegExp('(?:invests?|invested|investing|raises?|raised|raising|investment of|puts? in|of)\\s+\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b(?!\\s*pre)','gi'))].map(m=>({v:crNum(m[1],m[2]),ph:m[0],i:m.index})).concat([...t.matchAll(new RegExp('\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\s+(?:series [a-f]|seed|round|investment)|(?:seed|series [a-f]|round)\\s+(?:of\\s+)?\\$\\s*([\\d,]*\\.?\\d+)\\s*'+CR_U+'\\b(?!\\s*pre)','gi'))].map(m=>m[1]?m:Object.assign([m[0],m[3],m[4]],{index:m.index})).map(m=>({v:crNum(m[1],m[2]),ph:m[0],i:m.index}))).filter(x=>!pres.some(p=>Math.abs(p.i-x.i)<3)).sort((a,b)=>a.i-b.i).filter((x,i,a)=>!i||Math.abs(a[i-1].i-x.i)>12);
+  if(pres[0])f.pre=pres[0];if(pres[1])f.npre=pres[1];if(pres[2])f.fpre=pres[2];if(invs[0])f.I=invs[0];if(invs[1])f.nI=invs[1];return f},
+ ltv(t){const f={};const per=s=>/month|\/mo\b|mo\./i.test(s);
+  const ar=crMoney(t,['(?:arpa|arpu|arpc|revenue per (?:user|customer|account)|price|pays?|paying|charges?|subscription(?: price)?|fee)[^.$]{0,25}?(?:of|is|=)?\\s*$$\\s*(?:a|per|\\/)\\s*(?:month|year|yr|mo)','$$\\s*(?:a|per|\\/)\\s*(?:month|year|yr|mo)']);if(ar){const mm=/month|mo\b/i.test(ar.ph);f.arpa={v:mm?ar.v*12:ar.v,ph:ar.ph+(mm?' × 12':'')}}
+  const gm=crPct(t,['%%\\s*gross margin','gross margin (?:of |is )?%%','%%\\s*(?:contribution )?margin','contribution[^.%]{0,25}?%%']);const cs=crMoney(t,['$$\\s*(?:of |in )?(?:cost|costs) to serve(?:[^.]{0,15}(month|year))?','(?:cost to serve|costs?|serving cost|cogs)[^.$]{0,20}?$$\\s*(?:a|per|\\/)?\\s*(month|year)?','$$\\s*(?:to serve|cost to serve)']);
+  if(cs){const mm=/month/i.test(cs.ph);f.c={v:mm?cs.v*12:cs.v,ph:cs.ph+(mm?' × 12':'')}}else if(gm&&f.arpa)f.c={v:+(f.arpa.v*(1-gm.v/100)).toFixed(4),ph:'ARPA × (1 − '+gm.v+'% margin)'};
+  const ch=crPct(t,['%%\\s*(?:annual |yearly |monthly |a month |per month )?churn','churn (?:rate )?(?:of |is )?%%']);const rt=crPct(t,['%%\\s*(?:annual |yearly )?(?:retention|renew|buy again|stay)','retention (?:rate )?(?:of |is )?%%','%%\\s*(?:of (?:\\w+ ){1,2})?(?:renew|return|buy again|stay)']);
+  if(ch){const mo=/month/i.test(ch.ph)||/churn[^.]{0,10}(a|per) month/i.test(t);f.churn=mo?{v:+((1-Math.pow(1-ch.v/100,12))*100).toFixed(4),ph:ch.ph+' (monthly → annual)'}:ch}else if(rt)f.churn={v:+(100-rt.v).toFixed(4),ph:rt.ph+' → churn = 100 − retention'};
+  const nr=crPct(t,['(?:nrr|net revenue retention|net dollar retention|ndr)[^.%]{0,15}?%%','%%\\s*(?:nrr|net (?:revenue|dollar) retention)']);f.nrr=nr||{v:'',ph:'no NRR given: uses 1 − churn'};
+  const d=crPct(t,['discount(?:ed)? (?:rate )?(?:of |at |is )?%%','%%\\s*(?:discount rate|cost of capital)','cost of capital (?:of |is )?%%']);if(d)f.d=d;
+  const cac=crMoney(t,['cac[^.$]{0,15}?$$','acquir\\w*[^.$]{0,30}?costs?\\s+$$','spends?\\s+$$\\s*to acquire','(?:costs?|spend\\w*)\\s+$$\\s*(?:to acquire|per (?:new )?customer|to win)','acquisition cost (?:of |is )?$$']);if(cac)f.cac=cac;
+  return f},
+};
+/* ------- classify ------- */
+const CR_KEYS={
+ ltv:[/\bltv\b|lifetime value/i,3,/\bcac\b|acquisition cost/i,2,/churn|retention|renew/i,2,/arpa|arpu|per month|a month|per year|subscription/i,1,/payback/i,1],
+ stage:[/pilot|abandon|stage[- ]?1|stage[- ]?2|first stage|second stage|two stages|prototype|proof.of.concept|\btrial\b|\bstudy\b|if it works|scal(e|ing) costs/i,3,/good news|positive news|test (says|shows|reveals)|commerciali[sz]/i,2,/chance|probability/i,1],
+ implied:[/implied probabilit|implies? (a |the )?(probabilit|chance)|what (probability|chance)|probabilit\w* (are |is )?implied|prices imply/i,5,/milestone/i,1,/(next|following|series [b-f]) (round )?pre-?money/i,2],
+ vc:[/target (annual )?(rate of )?(return|irr)|required return|vc method|venture capital method|\d+(\.\d+)?\s*x (return|multiple)|wants? (a |an )?\d+(\.\d+)?\s*(%|x)|% (annual )?return/i,4,/exit in \d+|in \d+ years|after \d+ years/i,1,/exit|in \d+ years|year \d/i,1,/what (share|percentage|%|stake)[^.]{0,30}(own|buy|need)|pre-?money can|how much (of the company|ownership)/i,2,/(revenue|earnings|ebit|sales)[^.]{0,40}(multiple|\d+\s*x)/i,1],
+ returns:[/moic|multiple of invested|cash.on.cash/i,3,/each (future|later|subsequent|new) round|in each (future |later )?round|per round/i,3,/should (we|it|the fund|sara|\w+) (invest|recommend|do)|is the deal|worth doing|recommend/i,1,/\birr\b/i,1,/scenario|equally likely|partner/i,2,/rounds? of financing|(one|two|three) (more )?rounds/i,1],
+ anti:[/anti-?dilution|ratchet|weighted.average|conversion price/i,4,/down round|lower (price|valuation) than/i,1],
+ wf:[/(sold|sells|sale|acquired|exit|acquisition)[^.]{0,40}\$\s*[\d.]+/i,2,/(series [a-f]|preferred)[^.]{0,80}(series [a-f]|preferred)/i,1,/senior|junior|pari passu|waterfall|who gets|how much (does|do|will) (each|common|the founders?|series)/i,2,/participat/i,1],
+ safe:[/\bsafes?\b|convertible note|valuation cap|\bcap\b/i,4,/discount/i,1],
+ grant:[/options? each|each (employee|engineer|hire)[^.]{0,40}(own|hold|%)|(own|hold) \d+(\.\d+)?% each|\d+(\.\d+)?% each|to (own|hold) \d+(\.\d+)?%/i,6],
+ dilute:[/\b(own|owns|hold|holds|have|has)\s+\d+(\.\d+)?%(?!\s*(each|probability|chance))/i,2,/(owns?|holds?) \d+(\.\d+)?%[^.]{0,80}(before|after|raise|round)/i,1,/(own|stake|ownership|percentage)[^.]{0,20}after|what (do|does|will|would) (you|i|we|they|she|he|the founders?)\b[^.]{0,20}own/i,2,/ownership (percentage )?(be )?after|what (will|would) .{0,20}(ownership|own|stake)/i,2],
+ priced:[/pre-?money|post-?money/i,2,/price per share|how many shares|option pool|unissued/i,2],
+};
+function calcRead(q){const t=crPrep(q);const sc={};
+ for(const [k,arr] of Object.entries(CR_KEYS)){let s=0;const why=[];for(let i=0;i<arr.length;i+=2){const m=t.match(arr[i]);if(m){s+=arr[i+1];why.push(m[0])}}let f={};try{f=CREAD[k](t)}catch(e){f={}}
+  const need=CALCS[k].inputs.map(x=>x[0]);const found=need.filter(x=>f[x]&&!/^(not used|no |none|ignore|failure value not given)/i.test(f[x].ph||'')).length;sc[k]={s:s+(s>0?0.35*found/Math.max(4,Math.min(need.length,8)):0),why,f}}
+ const rank=Object.entries(sc).sort((a,b)=>b[1].s-a[1].s);return{rank:rank.map(([k,v])=>({k,s:+v.s.toFixed(2),why:v.why})),best:rank[0][1].s>0?rank[0][0]:null,read:Object.fromEntries(rank.map(([k,v])=>[k,v.f])),t}}
+function calcUnused(t,vals){const used=[];for(const v of Object.values(vals)){const x=typeof v==='string'?v.split(/[,\s]+/).map(Number):[+v];for(const y of x)if(isFinite(y)&&y)used.push(y,y*12,y/12,y/100,y*100,100-y)}
+ const near=x=>used.some(u=>Math.abs(u-x)<=Math.max(1e-6,Math.abs(x)*0.006));const seen=new Set();return ctNums(t).filter(n=>!near(n.v)&&!seen.has(n.raw)&&seen.add(n.raw)).map(n=>n.raw)}
+function calcApply(k,rd,q){const C=CALCS[k],f=rd.read[k]||{},raw={},src={},miss=[];
+ for(const [key,lab,def,opts] of C.inputs){const x=f[key];if(x&&x.v!==undefined&&x.v!==null&&x.v!==''){raw[key]=String(typeof x.v==='number'?+x.v.toPrecision(10):x.v);src[key]=x.ph||''}else if(x&&x.v===''){raw[key]='';src[key]=x.ph||''}else{raw[key]=opts?def:'';miss.push(key)}}
+ store.set('in_'+k,raw);const unused=calcUnused(rd.t,Object.fromEntries(Object.entries(raw).filter(([kk,v])=>!/^(ct|t|vt|mode|tt)\d?$/.test(kk))));
+ store.set('calcread',{k,src,miss,unused,alts:rd.rank.filter(r=>r.k!==k&&r.s>0).slice(0,3).map(r=>r.k),why:(rd.rank.find(r=>r.k===k)||{}).why||[]});calcSel=k;store.set('calc',k)}
+function calcReaderPanel(m){const d=el('details','panel');d.open=true;const sm=el('summary',null,'Paste a question to pick the calculator and fill it');sm.style.cssText='cursor:pointer;font-weight:700;font-size:15px';d.append(sm);
+ const ta=el('textarea');ta.rows=4;ta.placeholder='Paste the question (or the case + question). The calculator and its inputs are filled for you to check.';ta.value=store.get('calcq','');ta.style.marginTop='8px';d.append(ta);
+ const row=el('div','row'),go=el('button','btn','Read question'),clr=el('button','btn g','Clear');row.append(go,clr);d.append(row);
+ const run=()=>{const q=ta.value;store.set('calcq',q);if(!q.trim())return;const rd=calcRead(q);if(!rd.best){store.set('calcread',{k:null,none:true});render();return}calcApply(rd.best,rd,q);render()};
+ go.onclick=run;ta.addEventListener('paste',()=>setTimeout(run,0));clr.onclick=()=>{store.set('calcq','');store.set('calcread',null);render()};
+ const cr=store.get('calcread',null);
+ if(cr&&cr.none)d.append(el('p','bad','No calculator matched this question. Pick one below and type the inputs, or use Break down a question.'));
+ else if(cr&&cr.k){const b=el('div');b.style.marginTop='6px';const p=el('p');p.style.margin='4px 0';p.append(el('b',null,'Detected: '+CALCS[cr.k].name),document.createTextNode(cr.why&&cr.why.length?'  (matched: '+cr.why.slice(0,4).join(', ')+')':''));b.append(p);
+  if(cr.alts&&cr.alts.length){const ar=el('div','row');ar.style.alignItems='center';ar.append(el('span','hint','Wrong calculator? Use:'));for(const a of cr.alts){const bb=el('button','btn g',CALCS[a].name);bb.style.cssText='min-height:30px;padding:2px 10px;font-size:13px';bb.onclick=()=>{const rd=calcRead(ta.value);calcApply(a,rd,ta.value);render()};ar.append(bb)}b.append(ar)}
+  const nf=Object.keys(cr.src||{}).length,nm=(cr.miss||[]).length;b.append(el('p','hint',`Filled ${nf} field${nf===1?'':'s'} from the question (green: the phrase each came from). ${nm?nm+' not found (amber): enter them.':''} Check every field; results update as you edit.`));
+  if(cr.unused&&cr.unused.length)b.append(el('p','bad','Numbers in the question that no field uses (check whether they matter): '+cr.unused.join(', ')));
+  d.append(b)}
+ m.append(d)}
+function Calc(m){calcReaderPanel(m);const sel=el('div','sel');for(const [k,c] of Object.entries(CALCS)){const b=el('button',k===calcSel?'on':'',c.name);b.onclick=()=>{calcSel=k;store.set('calc',k);render()};sel.append(b)}m.append(sel);
  const C=CALCS[calcSel],saved=store.get('in_'+calcSel,{});const g=el('div','grid');const L=el('div','panel'),R=el('div','panel');g.append(L,R);m.append(g);
  L.append(el('h2',null,C.name),el('p','hint',C.sub));const f=el('div','f');const ins={};
  for(const [k,lab,def,opts] of C.inputs){const d=el('div');const l=el('label',null,lab);let i;if(opts){i=el('select');for(const o of opts){const op=el('option',null,o);i.append(op)}}else{i=el('input');i.inputMode='decimal'}
   i.id='i_'+k;l.htmlFor=i.id;i.value=saved[k]??def;ins[k]=i;i.addEventListener('input',go);i.addEventListener('change',go);d.append(l,i);f.append(d)}
- L.append(f);const rb=el('div','row');const reset=el('button','btn g','Reset to example');reset.onclick=()=>{store.set('in_'+calcSel,{});render()};rb.append(reset);L.append(rb);
+ {const cr=store.get('calcread',null);if(cr&&cr.k===calcSel){for(const [k] of C.inputs){const i=ins[k];if(!i)continue;const box=i.parentNode;if(cr.src&&k in cr.src){i.style.boxShadow='inset 3px 0 0 #34A853';const h=el('div','hint',(cr.src[k]?'← '+cr.src[k]:'from the question'));h.style.cssText='font-size:12px;margin:2px 0 0;color:#188038';box.append(h)}else if(cr.miss&&cr.miss.includes(k)){i.style.boxShadow='inset 3px 0 0 #F9AB00';i.style.background='#fef7e0';const h=el('div','hint','Not in the question – enter it');h.style.cssText='font-size:12px;margin:2px 0 0;color:#b06000';box.append(h)}}}}
+ L.append(f);const rb=el('div','row');const reset=el('button','btn g','Reset to example');reset.onclick=()=>{store.set('in_'+calcSel,{});store.set('calcread',null);render()};rb.append(reset);L.append(rb);
  function go(){const raw={},v={};for(const [k,,,opts] of C.inputs){raw[k]=ins[k].value;v[k]=opts||k.startsWith('s')&&calcSel==='returns'||k==='later'||k==='nrr'?ins[k].value:N(ins[k].value)}store.set('in_'+calcSel,raw);
   if(calcSel==='ltv')v.nrr=ins.nrr.value;
   let out;try{out=C.run(v)}catch(e){R.replaceChildren(el('div','empty','Check the inputs.'));return}
@@ -1098,7 +1281,7 @@ function ctGrid(cols,detail){const keep=r=>!(r.k==='det'&&!detail);const rows0=c
  for(const [lab,k] of [['Price per share','price'],['Pre-money valuation','pre'],['Post-money valuation','post']]){const line=[{v:lab}];cols.forEach(c=>line.push({v:''},{v:c[k]!=null?+c[k].toFixed(6):''},{v:''}));G.push(line)}
  return G}
 
-window.__ct={ctParse,ctRun,payParse,ctFill,ctUnused};
+window.__ct={ctParse,ctRun,payParse,ctFill,ctUnused,calcRead,calcUnused,CALCS:()=>CALCS};
 loadUserFiles();
 nav();render();
 }
